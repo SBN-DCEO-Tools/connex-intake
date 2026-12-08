@@ -473,6 +473,14 @@ function accessGate(){
     !currentAuthUid?"Connecting to Firebase…":accessDenied?"Access denied for this device. Contact your administrator.":"Approval requested for "+employeeAlias+". Waiting for administrator approval.";}
 }
 var requestInFlight=false, requestAttemptUid="";
+var SLACK_REQUEST_WEBHOOK="https://hooks.slack.com/triggers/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";
+function notifySlackRequest(alias){
+  try{
+    fetch(SLACK_REQUEST_WEBHOOK,{method:"POST",mode:"no-cors",
+      headers:{"Content-Type":"text/plain"},
+      body:JSON.stringify({alias:String(alias||"unknown")})}).catch(function(){});
+  }catch(e){}
+}
 function submitAccessRequest(){
   if(!currentAuthUid||!employeeAlias||approved||accessDenied||requestInFlight)return;
   if(requestAttemptUid===currentAuthUid)return;
@@ -480,12 +488,15 @@ function submitAccessRequest(){
   requestInFlight=true;
   var uidAtRequest=currentAuthUid;
   var ref=firebase.database().ref("connexRequests/"+uidAtRequest);
+  var createdNew=false;
   ref.transaction(function(existing){
-    if(existing)return; // Never rewrite an existing request just because the alias changed.
+    if(existing){createdNew=false;return;} // Never rewrite an existing request just because the alias changed.
+    createdNew=true;
     return {alias:employeeAlias,requestedAt:firebase.database.ServerValue.TIMESTAMP};
-  },function(err){
+  },function(err,committed){
     requestInFlight=false;
     if(err){requestAttemptUid="";syncError="Approval request: "+err.message;updateSync();}
+    else if(committed&&createdNew){notifySlackRequest(employeeAlias);}
   },false);
 }
 $("retryAccess").onclick=function(){requestAttemptUid="";submitAccessRequest();accessGate();};
