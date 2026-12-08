@@ -272,10 +272,18 @@ body.alias-locked > :not(.alias-gate){visibility:hidden}
           </div>
         </div>
         <button class="btn" id="roomIntakeBtn" type="button">📥 Log Intake to this Room</button>
+        <button class="btn btn-ghost" id="roomCountBtn" type="button" style="margin-top:8px">🔢 Count this Room</button>
       </div>
       <div class="card">
         <h2>On hand <span class="pill" id="roomCount">0</span></h2>
         <div id="roomOnHand"><div class="empty">Nothing on hand in this room yet.</div></div>
+      </div>
+      <div class="card hidden" id="countCard">
+        <h2>🔢 Physical Count</h2>
+        <div class="hint">Enter what is actually on the shelf. Saving logs a count adjustment for any item that differs, so on-hand matches the real count.</div>
+        <div id="countList" style="margin-top:10px"></div>
+        <button class="btn" id="countSaveBtn" type="button" style="margin-top:12px">✓ Save Count</button>
+        <button class="btn btn-ghost" id="countCancelBtn" type="button" style="margin-top:8px">Cancel</button>
       </div>
     </div>
   </section>
@@ -359,6 +367,7 @@ body.alias-locked > :not(.alias-gate){visibility:hidden}
       <button class="active" data-f="all">All</button>
       <button data-f="in">Intake</button>
       <button data-f="out">Outflow</button>
+      <button data-f="adj">Count adj.</button>
     </div>
     <div id="ledgerList"><div class="empty">No activity yet.</div></div>
   </section>
@@ -532,6 +541,7 @@ function initFirebase(){
       currentAuthUid=user.uid;
       if(!user.isAnonymous){approved=false;accessDenied=false;cloudReady=false;syncError="Administrator session detected. Open admin.html in this browser, or sign out there and reload Watt's in Stock.";updateApproval();updateSync();return;}
       fbRef=firebase.database().ref("connex");stateRef=fbRef.child("state");
+      listenRole(user.uid);
       approvalListener=firebase.database().ref("connexAccess/approved/"+user.uid);
       approvalListener.on("value",function(snap){
         var wasApproved=approved;
@@ -631,6 +641,96 @@ function commitOutflows(rows,onSuccess){
     syncError="";
     refreshFromCloud(mapRows((snapshot.val()||{}).records));
     onSuccess();
+  },false);
+}
+/* ---------- ROLES ----------
+   full = everything (admin/owner) · pm = inventory team (intake + count, no shopping/pulls)
+   shop = 210 shopper (shop + check out, rooms read-only). Set per device on admin.html.
+   Devices approved before roles existed default to "full". */
+var userRole="full", roleListener=null;
+var ROLE_NAMES={full:"Full access",pm:"PM inventory",shop:"210 shopper"};
+function can(action){
+  if(userRole==="full") return true;
+  if(userRole==="pm") return action==="intake"||action==="count";
+  if(userRole==="shop") return action==="shop"||action==="pull";
+  return false;
+}
+function show(el,on){ if(el) el.classList.toggle("hidden",!on); }
+function applyRole(){
+  show($("roomIntakeBtn"),can("intake"));
+  show($("roomCountBtn"),can("count"));
+  show($("outflowBtn"),can("pull"));
+  document.querySelectorAll('nav button[data-view="shop"]').forEach(function(b){ show(b,can("shop")); });
+  var onShop=!$("view-shop").classList.contains("hidden");
+  if(onShop && !can("shop")) switchView("rooms");
+  if(!can("shop")){ var cb=$("cartBar"); if(cb) cb.classList.add("hidden"); }
+  var sf=$("sideFoot"); if(sf) sf.setAttribute("data-role",ROLE_NAMES[userRole]||userRole);
+  var rb=$("roleBadge"); if(rb) rb.textContent=ROLE_NAMES[userRole]||userRole;
+}
+function listenRole(uid){
+  if(roleListener){roleListener.off();roleListener=null;}
+  roleListener=firebase.database().ref("connexAccess/roles/"+uid);
+  roleListener.on("value",function(snap){
+    var v=snap.val(); userRole=(v==="pm"||v==="shop"||v==="full")?v:"full"; applyRole();
+  },function(){ userRole="full"; applyRole(); });
+}
+/* ---------- COUNT MODE ---------- */
+function openCount(){
+  if(!can("count")){ toast("Your role can't count rooms"); return; }
+  var rows=onHand(activeRoom).filter(function(x){ return x.qty!==0; });
+  rows.sort(function(a,b){ return a.item.localeCompare(b.item); });
+  var wrap=$("countList"); wrap.innerHTML="";
+  if(!rows.length){ wrap.innerHTML='<div class="empty">Nothing recorded in this room. Use Log Intake to add items.</div>'; }
+  rows.forEach(function(x){
+    var d=document.createElement("div"); d.className="onhandrow";
+    var info=document.createElement("div"); info.style.flex="1"; info.style.paddingRight="8px";
+    info.textContent=short(x.item,40)+" (system: "+x.qty+")";
+    var inp=document.createElement("input"); inp.type="number"; inp.min="0"; inp.step="1"; inp.inputMode="numeric";
+    inp.value=Math.max(0,x.qty); inp.style.width="80px"; inp.dataset.item=x.item; inp.className="countInput";
+    d.appendChild(info); d.appendChild(inp); wrap.appendChild(d);
+  });
+  show($("countCard"),true);
+  $("countCard").scrollIntoView({behavior:"smooth"});
+}
+function saveCount(){
+  if(!can("count")) return;
+  var counts={};
+  var bad=false;
+  document.querySelectorAll("#countList .countInput").forEach(function(inp){
+    var n=parseInt(inp.value,10); if(isNaN(n)||n<0){bad=true;return;} counts[inp.dataset.item]=n;
+  });
+  if(bad){ toast("Counts must be 0 or more"); return; }
+  if(!Object.keys(counts).length){ show($("countCard"),false); return; }
+  if(!approved||!cloudOnline||!cloudReady||!stateRef||syncBusy||pending.length){
+    toast("Cloud connection required for counts; sync pending intake first"); return;
+  }
+  var bldg=activeRoom, changed=0;
+  syncBusy=true;updateSync();
+  stateRef.transaction(function(current){
+    changed=0;
+    if(!current) return;
+    current.records=current.records||{};
+    var stock={};
+    mapRows(current.records).forEach(function(r){
+      if(String(r.bldg)!==String(bldg)) return;
+      stock[r.item]=(stock[r.item]||0)+(r.type==="in"?r.qty:-r.qty);
+    });
+    var ts=Date.now();
+    Object.keys(counts).forEach(function(item){
+      var diff=counts[item]-(stock[item]||0);
+      if(diff===0) return;
+      var rec=newRecord(diff>0?"in":"out",item,Math.abs(diff),null,bldg,null,ts);
+      rec.adj=true; current.records[rec.id]=rec; changed++;
+    });
+    return current;
+  },function(error,committed,snapshot){
+    syncBusy=false;
+    if(error||!committed){ syncError=error?error.message:""; toast(syncError||"Count not saved"); updateSync(); return; }
+    syncError="";
+    refreshFromCloud(mapRows((snapshot.val()||{}).records));
+    show($("countCard"),false);
+    toast(changed?"✓ Count saved · "+changed+" adjustment"+(changed===1?"":"s"):"✓ Count matches, no changes");
+    openRoom(bldg); renderShop(); renderLedger();
   },false);
 }
 function newRecord(type,item,qty,box,bldg,photo,ts){
@@ -900,7 +1000,8 @@ $("ledFilter").addEventListener("click",function(e){
 });
 function renderLedger(){
   var rows=ledger.slice().sort(function(a,b){ return b.ts-a.ts; });
-  if(ledFilter!=="all") rows=rows.filter(function(r){ return r.type===ledFilter; });
+  if(ledFilter==="adj") rows=rows.filter(function(r){ return r.adj===true; });
+  else if(ledFilter!=="all") rows=rows.filter(function(r){ return r.type===ledFilter && !r.adj; });
   var wrap=$("ledgerList");
   if(!rows.length){ wrap.innerHTML='<div class="empty">No activity yet.</div>'; return; }
   wrap.innerHTML="";
@@ -908,13 +1009,14 @@ function renderLedger(){
     var d=document.createElement("div"); d.className="ledrow";
     var when=new Date(r.ts).toLocaleDateString('en-US',{month:'short',day:'numeric'});
     d.innerHTML='<div style="flex:1;padding-right:8px">'+short(r.item,38)+
-      '<div class="hint">'+(r.alias||'Legacy')+' · '+(r.type==="in"?"intake → ":"pull ← ")+bLabel(r.bldg)+' · '+when+'</div></div>'+
+      '<div class="hint">'+(r.alias||'Legacy')+' · '+(r.adj?"count adj. @ ":r.type==="in"?"intake → ":"pull ← ")+bLabel(r.bldg)+' · '+when+'</div></div>'+
       '<div style="text-align:right"><span class="tag '+r.type+'">'+(r.type==="in"?"+":"−")+r.qty+'</span></div>';
     wrap.appendChild(d);
   });
 }
 /* outflow: simple prompt-based pull (single operator) */
 $("outflowBtn").onclick=function(){
+  if(!can("pull")){ toast("Your role can't log pulls"); return; }
   var avail=onHand().filter(function(x){ return x.qty>0; });
   if(!avail.length){ toast("Nothing in stock to pull"); return; }
   var list=avail.map(function(x,i){ return (i+1)+". "+short(x.item,34)+" ("+bLabel(x.bldg)+", "+x.qty+" avail)"; }).join("\n");
@@ -936,6 +1038,7 @@ $("outflowBtn").onclick=function(){
    shop, admin(ledger). Intake is NOT a top-level tab — it is reached by tapping
    a building in Rooms, so it has no nav button but is still a <section>. */
 function switchView(v){
+  if(v==="shop" && !can("shop")) v="rooms";
   document.querySelectorAll("nav button").forEach(function(b){ b.classList.toggle("active",b.dataset.view===v); });
   ["rooms","intake","shop","admin"].forEach(function(name){ $("view-"+name).classList.toggle("hidden",name!==v); });
   if(v==="rooms") renderRooms();
@@ -960,6 +1063,7 @@ function renderRooms(){
 }
 function openRoom(bldg){
   activeRoom=bldg;
+  show($("countCard"),false); applyRole();
   $("roomGrid").classList.add("hidden");
   $("roomDetail").classList.remove("hidden");
   var rows=onHand(bldg).filter(function(x){ return x.qty>0; });
@@ -984,6 +1088,7 @@ function closeRoom(){
   renderRooms();
 }
 function startIntake(bldg){
+  if(!can("intake")){ toast("Your role can't log intake"); return; }
   activeRoom=bldg;
   // reset the intake flow
   batch=[]; cur={item:null,qty:1,photo:null};
@@ -997,11 +1102,14 @@ function startIntake(bldg){
 $("roomBack").onclick=closeRoom;
 $("intakeBack").onclick=function(){ switchView("rooms"); openRoom(activeRoom); };
 $("roomIntakeBtn").onclick=function(){ startIntake(activeRoom); };
+$("roomCountBtn").onclick=openCount;
+$("countSaveBtn").onclick=saveCount;
+$("countCancelBtn").onclick=function(){ show($("countCard"),false); };
 
 /* cart interactions */
 $("cartBar").onclick=openCart;
 $("backToShop").onclick=closeCart;
-$("checkoutBtn").onclick=checkoutCart;
+$("checkoutBtn").onclick=function(){ if(!can("pull")){ toast("Your role can't check out"); return; } checkoutCart(); };
 /* when leaving shop via nav, make sure cart screen closes */
 document.querySelectorAll("nav button").forEach(function(b){
   b.addEventListener("click",function(){
