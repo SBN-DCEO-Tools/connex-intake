@@ -1270,20 +1270,22 @@ function voidEntry(id){
   if(!can("void")) return;
   var orig=null; ledger.forEach(function(r){ if(r.id===id) orig=r; });
   if(!orig) return;
-  if(!confirm("Void this entry?\n\n"+(orig.type==="in"?"Intake":"Pull")+" of "+orig.qty+" × "+short(orig.item,40)+" at "+bLabel(orig.bldg)+"\n\nThis adds a reversing entry; the original stays in the Ledger, crossed out.")) return;
+  if(!confirm("Remove this entry from the Ledger?\n\n"+(orig.adj?"Count adjustment":orig.type==="in"?"Intake":"Pull")+" of "+orig.qty+" × "+short(orig.item,40)+" at "+bLabel(orig.bldg)+"\n\nOn-hand counts will update as if it never happened. This can't be undone.")) return;
   stateTxn(function(cur){
     var o=cur.records[id]; if(!o) return "Entry not found";
-    var recs=mapRows(cur.records), stock=0, already=false;
-    recs.forEach(function(r){
-      if(r.voidOf===id) already=true;
-      if(r.item===o.item && String(r.bldg)===String(o.bldg)) stock+=(r.type==="in"?r.qty:-r.qty);
-    });
-    if(already) return "Already voided";
-    if(o.void) return "Can't void a void";
-    if(o.type==="in" && stock<o.qty) return "Can't void: some of these items were already pulled";
-    var rec=newRecord(o.type==="in"?"out":"in",o.item,o.qty,null,o.bldg,null,Date.now());
-    rec.void=true; rec.voidOf=id; cur.records[rec.id]=rec;
-  },function(){ toast("✓ Entry voided"); renderLedger(); renderShop(); renderRooms(); });
+    /* also remove any old-style void pair linked to this entry */
+    var kill={}; kill[id]=1;
+    if(o.voidOf) kill[o.voidOf]=1;
+    Object.keys(cur.records).forEach(function(k){ var r=cur.records[k]; if(r&&r.voidOf&&kill[r.voidOf]) kill[k]=1; });
+    var keepIntake = (o.type==="in" && !o.voidOf && !Object.keys(kill).some(function(k){ return k!==id; }));
+    if(keepIntake){
+      var stock=0;
+      mapRows(cur.records).forEach(function(r){ if(r.item===o.item && String(r.bldg)===String(o.bldg)) stock+=(r.type==="in"?r.qty:-r.qty); });
+      if(stock<o.qty) return "Can't remove: some of these items were already pulled. Remove the pull first.";
+    }
+    Object.keys(kill).forEach(function(k){ delete cur.records[k]; });
+    if(!Object.keys(cur.records).length) cur.records={_empty:true};
+  },function(){ toast("✓ Entry removed"); renderLedger(); renderShop(); renderRooms(); });
 }
 
 /* ---- Ledger with filters, void, savings ---- */
@@ -1335,8 +1337,8 @@ function renderLedger(){
     var left=document.createElement("div"); left.style.flex="1"; left.style.paddingRight="8px";
     left.innerHTML='<span class="'+(isV?'voided':'')+'">'+short(r.item,38)+'</span>'+(isV?'<span class="tag void">VOIDED</span>':'')+(r.void?'<span class="tag void">VOID</span>':'')+
       '<div class="hint">'+(r.alias||'Legacy')+' · '+kind+bLabel(r.bldg)+' · '+when+'</div>';
-    if(can("void") && !r.void && !isV){
-      var vb=document.createElement("button"); vb.className="vbtn"; vb.textContent="✕ Void";
+    if(can("void")){
+      var vb=document.createElement("button"); vb.className="vbtn"; vb.textContent="✕ Remove";
       vb.onclick=function(){ voidEntry(r.id); }; left.appendChild(vb);
     }
     var right=document.createElement("div"); right.style.textAlign="right";
