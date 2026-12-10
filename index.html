@@ -1219,23 +1219,6 @@ if(employeeAlias)$("opLabel").textContent="Operator: "+employeeAlias;
 else showAlias();
 accessGate();
 
-/* ---------- boot ---------- */
-renderRooms(); renderBatch(); renderShop(); renderLedger(); updateSync();
-switchView("rooms");   // Rooms is the home / default view
-
-/* Environment gate: only run service worker / cloud sync on the real deployed
-   host. The preview sandbox blocks SW + CDN + Firebase and surfaces a phantom
-   "Error (line N)" (N beyond file length) if we try. Keep it all inert anywhere
-   except the live GitHub Pages domain. */
-(function(){
-  var sandboxed = (window.origin === "null");
-  var inIframe  = (window.self !== window.top);
-  var liveHost  = (location.hostname === "sbn-dceo-tools.github.io");
-  if(sandboxed || inIframe || !liveHost) return;  // no-op in preview
-  if("serviceWorker" in navigator){ navigator.serviceWorker.register("sw.js").catch(function(){}); }
-  initFirebase();   // live sync only on the deployed host
-})();
-
 /* ================= v12 FEATURES ================= */
 var LOW_STOCK=2, STALE_DAYS=30;
 
@@ -1502,6 +1485,25 @@ $("scanBtn").onclick=function(){
   if(!nativeOk) startZxingScan();
 };
 $("scanClose").onclick=stopScan;
+
+/* ---------- boot ---------- */
+renderRooms(); renderBatch(); renderShop(); renderLedger(); updateSync();
+switchView("rooms");   // Rooms is the home / default view
+
+/* Environment gate: only run service worker / cloud sync on the real deployed
+   host. The preview sandbox blocks SW + CDN + Firebase and surfaces a phantom
+   "Error (line N)" (N beyond file length) if we try. Keep it all inert anywhere
+   except the live GitHub Pages domain. */
+(function(){
+  var sandboxed = (window.origin === "null");
+  var inIframe  = (window.self !== window.top);
+  var liveHost  = (location.hostname === "sbn-dceo-tools.github.io");
+  if(sandboxed || inIframe || !liveHost) return;  // no-op in preview
+  if("serviceWorker" in navigator){ navigator.serviceWorker.register("sw.js").catch(function(){}); }
+  initFirebase();   // live sync only on the deployed host
+})();
+
+
 </script>
 </body>
 </html>
