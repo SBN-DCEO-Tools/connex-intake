@@ -129,6 +129,26 @@ h2{font-size:15px;margin:0 0 12px;color:var(--text)}
   color:#042f2e;padding:12px 20px;border-radius:24px;font-weight:700;z-index:50;font-size:14px;
   box-shadow:0 4px 16px rgba(0,0,0,.3);opacity:0;transition:opacity .2s;pointer-events:none;max-width:90%}
 .toast.show{opacity:1}
+.srch{display:block;width:100%;box-sizing:border-box;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:15px;margin-bottom:10px}
+.ledctl{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:10px}
+.ledctl select,.ledctl input{width:100%;box-sizing:border-box;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:14px}
+.ledctl label{font-size:11px;color:var(--muted);display:block}
+.savebox{display:flex;gap:10px;margin-top:12px}
+.savebox>div{flex:1;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:10px;text-align:center}
+.savebox b{display:block;font-size:20px;color:var(--accent)}
+.savebox span{font-size:11px;color:var(--muted)}
+.btnrow{display:flex;gap:8px;margin-top:10px}.btnrow .btn{margin:0}
+.tag.low{background:rgba(234,179,8,.2);color:#facc15;margin-left:6px}
+.tag.void{background:rgba(148,163,184,.25);color:#cbd5e1;margin-left:6px}
+.voided{opacity:.55;text-decoration:line-through}
+.vbtn{background:none;border:1px solid var(--line);color:var(--muted);border-radius:8px;padding:4px 8px;font-size:11px;margin-top:4px;cursor:pointer}
+.lastct{font-size:11px;color:var(--muted);margin-top:2px}
+.lastct.old{color:#facc15}
+.qin{width:56px;text-align:center;padding:6px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text);font-size:15px}
+.costrow{display:flex;align-items:center;gap:8px;padding:8px 0;border-bottom:1px solid var(--line);font-size:13px}
+.costrow input{width:90px;padding:8px;border-radius:8px;border:1px solid var(--line);background:var(--surface);color:var(--text)}
+#scanOverlay{position:fixed;inset:0;background:#000d;z-index:997;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:16px}
+#scanOverlay video{width:min(100%,480px);border-radius:12px;border:2px solid var(--accent)}
 
 /* ===== ROOMS home view: building tiles ===== */
 .rooms-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:4px}
@@ -276,6 +296,7 @@ body.alias-locked > :not(.alias-gate){visibility:hidden}
       </div>
       <div class="card">
         <h2>On hand <span class="pill" id="roomCount">0</span></h2>
+        <input type="search" id="roomSearch" class="srch" placeholder="🔍 Search this room…" autocomplete="off">
         <div id="roomOnHand"><div class="empty">Nothing on hand in this room yet.</div></div>
       </div>
       <div class="card hidden" id="countCard">
@@ -302,6 +323,7 @@ body.alias-locked > :not(.alias-gate){visibility:hidden}
 
     <div class="card" id="addCard">
       <label>Add item</label>
+      <button class="btn btn-ghost" id="scanBtn" type="button" style="margin:0 0 10px">📷 Scan Barcode</button>
       <div class="searchwrap">
         <input type="search" id="itemSearch" placeholder="🔍 Search BOM item…" autocomplete="off">
         <div class="results hidden" id="results"></div>
@@ -342,6 +364,7 @@ body.alias-locked > :not(.alias-gate){visibility:hidden}
       <h2>🛒 Available to Shop <span class="pill" id="shopTotal">0 items</span></h2>
       <div class="hint">Read-only on-hand view for the 210 team. Only items with stock &gt; 0 are shown.</div>
     </div>
+    <input type="search" id="shopSearch" class="srch" placeholder="🔍 Search available items…" autocomplete="off">
     <div class="filterbar" id="shopFilter"></div>
     <div id="shopList"><div class="empty">Nothing staged yet.</div></div>
 
@@ -352,6 +375,7 @@ body.alias-locked > :not(.alias-gate){visibility:hidden}
       </div>
       <div id="cartList"></div>
       <button class="btn" id="checkoutBtn">✓ Check Out (log pulls)</button>
+      <button class="btn btn-ghost" id="clearCartBtn" style="margin-top:8px">🗑 Clear Cart</button>
       <button class="btn btn-ghost" id="backToShop" style="margin-top:8px">◂ Back to Shop</button>
     </div>
   </section>
@@ -361,7 +385,29 @@ body.alias-locked > :not(.alias-gate){visibility:hidden}
     <div class="card">
       <h2>📒 Ledger & Outflow</h2>
       <div class="hint">Full history. Log an outflow when the 210 team pulls something — on-hand recalculates automatically.</div>
-      <button class="btn btn-ghost" id="outflowBtn" style="margin-top:12px">➖ Log an Outflow (210 pull)</button>
+      <button class="btn btn-ghost" id="outflowBtn" style="margin-top:12px">➖ Log a Pull (opens Shop)</button>
+      <div class="savebox" id="saveBox"></div>
+      <div class="btnrow">
+        <button class="btn btn-ghost" id="expInvBtn" type="button">⬇ Inventory CSV</button>
+        <button class="btn btn-ghost" id="expLedBtn" type="button">⬇ Ledger CSV</button>
+      </div>
+      <button class="btn btn-ghost hidden" id="costsBtn" type="button" style="margin-top:8px">💲 Set Unit Costs</button>
+    </div>
+    <div class="card hidden" id="costCard">
+      <h2>💲 Unit Costs</h2>
+      <div class="hint">Estimated cost per unit. Used to calculate savings when the 210 team pulls instead of ordering.</div>
+      <input type="search" id="costSearch" class="srch" placeholder="🔍 Search items…" style="margin-top:10px">
+      <div id="costList"></div>
+      <button class="btn" id="costSaveBtn" type="button" style="margin-top:12px">✓ Save Costs</button>
+      <button class="btn btn-ghost" id="costCancelBtn" type="button" style="margin-top:8px">Close</button>
+    </div>
+    <div class="card">
+      <div class="ledctl">
+        <div><label>Location</label><select id="ledRoom"></select></div>
+        <div><label>Person (alias)</label><input type="search" id="ledPerson" placeholder="Any"></div>
+        <div><label>From</label><input type="date" id="ledFrom"></div>
+        <div><label>To</label><input type="date" id="ledTo"></div>
+      </div>
     </div>
     <div class="filterbar" id="ledFilter">
       <button class="active" data-f="all">All</button>
@@ -388,6 +434,7 @@ body.alias-locked > :not(.alias-gate){visibility:hidden}
 </nav>
 
 <div class="toast" id="toast"></div>
+<div id="scanOverlay" class="hidden"><video id="scanVideo" playsinline muted></video><div class="hint" style="color:#fff">Point the camera at a barcode</div><button class="btn" id="scanClose" type="button" style="max-width:300px">Cancel</button></div>
 
 <script>
 /* ============================================================
@@ -569,6 +616,7 @@ function startCloudListener(){
     stateRef.on("value",function(snap){
       cloudReady=true;
       var state=snap.val();
+      loadExtras(state);
       if(state && state.records)refreshFromCloud(mapRows(state.records));
       else if(state)refreshFromCloud([]);
       else if(!pending.length)refreshFromCloud([]);
@@ -648,6 +696,7 @@ function commitOutflows(rows,onSuccess){
    shop = 210 shopper (shop + check out, rooms read-only). Set per device on admin.html.
    Devices approved before roles existed default to "full". */
 var userRole="full", roleListener=null;
+var extras={costs:{},counts:{},barcodes:{}};
 var ROLE_NAMES={full:"Full access",pm:"PM inventory",shop:"210 shopper"};
 function can(action){
   if(userRole==="full") return true;
@@ -666,6 +715,8 @@ function applyRole(){
   if(!can("shop")){ var cb=$("cartBar"); if(cb) cb.classList.add("hidden"); }
   var sf=$("sideFoot"); if(sf) sf.setAttribute("data-role",ROLE_NAMES[userRole]||userRole);
   var rb=$("roleBadge"); if(rb) rb.textContent=ROLE_NAMES[userRole]||userRole;
+  var ol=$("opLabel"); if(ol) ol.textContent=(employeeAlias?employeeAlias+" · ":"")+(ROLE_NAMES[userRole]||userRole);
+  show($("costsBtn"),can("costs"));
 }
 function listenRole(uid){
   if(roleListener){roleListener.off();roleListener=null;}
@@ -716,6 +767,7 @@ function saveCount(){
       stock[r.item]=(stock[r.item]||0)+(r.type==="in"?r.qty:-r.qty);
     });
     var ts=Date.now();
+    current.counts=current.counts||{}; current.counts[bldg]={ts:ts,alias:employeeAlias};
     Object.keys(counts).forEach(function(item){
       var diff=counts[item]-(stock[item]||0);
       if(diff===0) return;
@@ -828,6 +880,7 @@ document.addEventListener("click",function(e){
 });
 
 function selectItem(it){
+  if(pendingBarcode){ linkBarcode(pendingBarcode,it); pendingBarcode=null; }
   cur.item=it; cur.qty=1; cur.photo=null;
   $("selItemName").textContent=it;
   $("qtyVal").textContent="1";
@@ -843,14 +896,16 @@ $("clrItem").onclick=function(){ cur.item=null; $("itemDetail").classList.add("h
 /* qty */
 $("qtyMinus").onclick=function(){ if(cur.qty>1){ cur.qty--; $("qtyVal").textContent=cur.qty; } };
 $("qtyPlus").onclick =function(){ cur.qty++; $("qtyVal").textContent=cur.qty; };
+$("qtyVal").style.cursor="pointer"; $("qtyVal").title="Tap to type a quantity";
+$("qtyVal").onclick=function(){ var n=parseInt(safePrompt("Quantity:",String(cur.qty)),10); if(!isNaN(n)&&n>0){ cur.qty=n; $("qtyVal").textContent=n; } };
 
 /* photo — tap-triggered file input (never auto .click without user gesture) */
 $("photoBtn").onclick=function(){ $("photoInput").click(); };
 $("photoInput").onchange=function(e){
   var f=e.target.files[0]; if(!f) return;
   var r=new FileReader();
-  r.onload=function(){ cur.photo=r.result;
-    $("photoPreview").innerHTML='<img class="photo-thumb" src="'+r.result+'" style="margin-top:8px">'; };
+  r.onload=function(){ shrinkPhoto(r.result,function(small){ cur.photo=small;
+    $("photoPreview").innerHTML='<img class="photo-thumb" src="'+small+'" style="margin-top:8px">'; }); };
   r.readAsDataURL(f);
 };
 
@@ -888,6 +943,8 @@ function renderBatch(){
 /* finish batch → commit all rows at once */
 $("finishBtn").onclick=function(){
   if(!batch.length) return;
+  var units=batch.reduce(function(n,r){return n+r.qty;},0);
+  if(!confirm("Save "+batch.length+" item"+(batch.length===1?"":"s")+" ("+units+" units) to "+bLabel(activeRoom)+"?")) return;
   var ts=Date.now();
   var rows=batch.map(function(r){return newRecord("in",r.item,r.qty,null,r.bldg,r.photo,ts);});
   queueIntake(rows);
@@ -913,6 +970,8 @@ function cartSize(){ return Object.values(cart).reduce(function(s,c){ return s+c
 function renderShop(){
   var rows=onHand().filter(function(x){ return x.qty>0; });
   if(shopBldgFilter!=="all") rows=rows.filter(function(x){ return String(x.bldg)===shopBldgFilter; });
+  var sq=(($("shopSearch")||{}).value||"").trim().toLowerCase();
+  if(sq) rows=rows.filter(function(x){ return x.item.toLowerCase().indexOf(sq)>=0; });
   rows.sort(function(a,b){ return a.item.localeCompare(b.item); });
   $("shopTotal").textContent=rows.length+" items";
   var wrap=$("shopList");
@@ -923,7 +982,7 @@ function renderShop(){
     var inCart = cart[k] ? cart[k].qty : 0;
     var d=document.createElement("div"); d.className="shoprow";
     var info=document.createElement("div"); info.style.flex="1"; info.style.paddingRight="8px";
-    info.innerHTML=short(x.item,46)+' <span class="pill">'+bLabel(x.bldg)+'</span>';
+    info.innerHTML=short(x.item,46)+' <span class="pill">'+bLabel(x.bldg)+'</span>'+(x.qty<=LOW_STOCK?'<span class="tag low">Low</span>':'');
     var q=document.createElement("div"); q.className="q"; q.textContent=x.qty;
     var btn=document.createElement("button"); btn.className="add"+(inCart?" inCart":"");
     btn.textContent = inCart ? ("＋ ("+inCart+")") : "＋ Add";
@@ -964,7 +1023,8 @@ function renderCart(){
     var mini=document.createElement("div"); mini.className="mini";
     var minus=document.createElement("button"); minus.textContent="−";
     minus.onclick=function(){ cart[k].qty--; if(cart[k].qty<=0) delete cart[k]; renderCart(); renderShop(); };
-    var num=document.createElement("span"); num.className="n"; num.textContent=c.qty;
+    var num=document.createElement("input"); num.type="number"; num.min="1"; num.max=String(c.avail); num.className="qin"; num.value=c.qty; num.inputMode="numeric";
+    num.onchange=function(){ var n=parseInt(num.value,10); if(isNaN(n)||n<1){ delete cart[k]; } else { cart[k].qty=Math.min(n,c.avail); if(n>c.avail) toast("Only "+c.avail+" available"); } renderCart(); renderShop(); };
     var plus=document.createElement("button"); plus.textContent="+";
     plus.onclick=function(){ if(cart[k].qty<c.avail){ cart[k].qty++; renderCart(); renderShop(); } else toast("Only "+c.avail+" available"); };
     var rm=document.createElement("button"); rm.className="rm"; rm.textContent="✕";
@@ -998,7 +1058,7 @@ $("ledFilter").addEventListener("click",function(e){
   this.querySelectorAll("button").forEach(function(b){ b.classList.toggle("active",b===btn); });
   renderLedger();
 });
-function renderLedger(){
+function renderLedgerOld(){
   var rows=ledger.slice().sort(function(a,b){ return b.ts-a.ts; });
   if(ledFilter==="adj") rows=rows.filter(function(r){ return r.adj===true; });
   else if(ledFilter!=="all") rows=rows.filter(function(r){ return r.type===ledFilter && !r.adj; });
@@ -1056,8 +1116,9 @@ function renderRooms(){
   BUILDINGS.forEach(function(b){
     var count=roomItemCount(b);
     var t=document.createElement("div"); t.className="btile"+(count>0?" primary":"");
-    t.innerHTML='<div class="bnum"'+(b==="210CNX"?' style="font-size:20px"':'')+'>'+(b==="210CNX"?"210 Connex":b)+'</div><div class="bcount"><b>'+count+'</b> item'+(count===1?'':'s')+'</div>';
-    t.onclick=function(){ openRoom(b); };
+    var lc=lastCounted(b);
+    t.innerHTML='<div class="bnum"'+(b==="210CNX"?' style="font-size:20px"':'')+'>'+(b==="210CNX"?"210 Connex":b)+'</div><div class="bcount"><b>'+count+'</b> item'+(count===1?'':'s')+'</div><div class="lastct'+(lc.old?' old':'')+'">'+lc.text+'</div>';
+    t.onclick=function(){ var rs=$("roomSearch"); if(rs) rs.value=""; openRoom(b); };
     grid.appendChild(t);
   });
 }
@@ -1071,6 +1132,9 @@ function openRoom(bldg){
   $("roomTitle").textContent=bLabel(bldg)+" Storage";
   $("roomSub").textContent=bWhere(bldg)+" · "+rows.length+" item"+(rows.length===1?'':'s')+" on hand";
   $("roomCount").textContent=rows.length;
+  var lc=lastCounted(bldg); $("roomSub").textContent+=" · "+lc.text;
+  var rq=(($("roomSearch")||{}).value||"").trim().toLowerCase();
+  if(rq) rows=rows.filter(function(x){ return x.item.toLowerCase().indexOf(rq)>=0; });
   var wrap=$("roomOnHand");
   if(!rows.length){ wrap.innerHTML='<div class="empty">Nothing on hand in this room yet.</div>'; return; }
   wrap.innerHTML="";
@@ -1167,6 +1231,272 @@ switchView("rooms");   // Rooms is the home / default view
   if("serviceWorker" in navigator){ navigator.serviceWorker.register("sw.js").catch(function(){}); }
   initFirebase();   // live sync only on the deployed host
 })();
+
+/* ================= v12 FEATURES ================= */
+var LOW_STOCK=2, STALE_DAYS=30;
+
+var pendingBarcode=null, scanStream=null, scanTimer=null;
+function loadExtras(state){
+  state=state||{};
+  extras={costs:state.costs||{},counts:state.counts||{},barcodes:state.barcodes||{}};
+  try{ renderRooms(); }catch(e){}
+}
+function fbKey(name){ return encodeURIComponent(String(name)).replace(/\./g,"%2E"); }
+var DEFAULT_COSTS={"VEVOR Walk-Behind Hand Push Floor Sweeper, 25.6\" Sweeping Width Floor Sweeper Ma": 77.19, "KNIPEX 00 11 07 Universal Control Cabinet Key-Pen Style": 42.04, "Eagle 5 Gallon Type I Red Safety Gas Can for Gasoline with Flame Arrester, Self-": 67.77, "KNIPEX Tools 00 20 06 US1, Cobra Pliers 7, 10, and 12-Inch Set, 3-Piece": 105.88, "E-Z Ancor 25 Qty Red Head EZ Ancor Zinc Metal Self Drilling Drywall Anchors with": 21.67, "Durham 359-95 Gray Cold Rolled Steel 40 Opening Bin with Slope Self Design, 33-3": 198.06, "TitanFlex Heavy Duty Black Nitrile Gloves, 6 Mil, Fully Textured, Mechanic Dispo": 13.6, "Vibra-TITE Viz-Torque Tamper Detection Marker Green (20221)": 8.9, "Vibra-TITE Viz-Torque Tamper Detection Marker Blue (20231)": 12.99, "3M Polyurethane Sealant 540, Net 10.5 Fluid Ounce Cartridge, Black (Pack of12)": 122.49, "Quantum QPRS-107BL Single-Sided Display Sloped Pick Rack Kit for Warehouse Retai": 495.75, "BIZOEIRON Garage Metal Storage Cabinet with Pegboard, 71'' Tall Storage Cabinet": 189.99, "HOMZ 4-Pack Durabilt Tote, Heavy Duty Plastic Storage Bins with Lids, 15 Gallon,": 125.39, "NovelBee 1/2 Inch X 600 Feet Double Braid Nylon Anchor Line with Stainless Steel": 160.99, "Mudder 7 Pcs Air Conditioning Refrigerant Compact Ball Valve 1/4 Inch for R410A": 24.99, "Aquastrong 115V Shallow Well Garden Pump, Stainless Steel, 1320 GPH, Water Trans": 123.49, "DEWALT Air Compressor Accessory Kit, 21 Pcs - Complete Air Compressor Starter Ki": 33.99, "SPECILITE 5/8\" Hot/Cold Garden Water Hose 200 ft, -50℉-190℉,Flexible & Lightweig": 149.79, "SumpMarine Water Transfer Pump, 115V 330 Gallon Per Hour - Portable Electric Pum": 47.49, "BLENDLITE Garden Hose 15 ft x 3/4” Hot/Cold Heavy Duty Water Hose,-50°F to 190°F": 37.99, "SPECILITE 3/4\" Hot/Cold Garden Water Hose 50 ft, -50℉-190℉,Flexible & Lightweigh": 56.79, "AccuformNMC \"Eye WASH Station Inspection\" Pack of 25 PF-Cardstock Inspection Rec": 18.5, "SmartSign \"Eye Wash\" Projecting Sign | 5\" x 6\" Acrylic": 20.86, "Honeywell Fendall Pure Flow 1000 Eyewash Station, 7 Gallon Capacity, 15 Minutes": 347.29, "Complete Forklift Battery Protective Handling PPE Kit": 251.12, "SpillTech Hazmat Overpack Salvage Drum Battery Acid Spill Kit, 20 Gallon, 60 Pie": 210.49, "Honeywell 2 Piece Saline Cartridge Set, for Fendall Pure Flow 1000 Emergency Eye": 215.0, "Rubbermaid Commercial Products BRUTE Heavy-Duty Round Trash/Garbage Lid, 55-Gall": 35.44, "Haus & Garten Heavy-Duty 3/4\" Brass Garden Hose Shut Off Valve - Garden Hose Con": 29.94, "PIG Roof Leak Diverter Tarp - 10' x 10' - Gray - TLS464-GY": 204.16, "ATERET 7/8 inch by 600 feet Twisted Poly Dacron Rope I 3-Strand w/Polyolefin Cor": 436.41, "Rubbermaid Commercial Products BRUTE Dolly Black Fits 20 gallon, 32 gallon, 44 g": 33.5, "10' x 12' Clear Vinyl Tarp - Super Heavy Duty 20 Mil Transparent Waterproof PVC": 112.8, "Clear Tarp Heavy Duty Waterproof, 15x20 FT Transparent Vinyl Tarpaulin with Grom": 106.99, "Little Giant #1 115 Volt, 1/150 HP, 205 GPH Direct Drive Small Submersible Fount": 100.78, "Swan Products SNFR58100 Farm & Ranch Durable Heavy Duty Water Hose with Crush Pr": 71.68, "Nabob Wipers Auto Mechanic Shop Towels 25 Pack Bulk Shop Rags 100% Cotton Size 1": 14.99, "Tarps Now 15x15 ft Leak Diverter Tarp & Roof Rain Diverter – 12 Mil Reinforced P": 100.54, "Clear tarps Heavy Duty Waterproof, Transparent Tarp Tarpaulin with Eyelets, 0.16": 202.97, "Rubbermaid Commercial Products BRUTE 55G Gray Vented Trash Container, for Landsc": 35.44, "Scotts Turf Builder EdgeGuard DLX Broadcast Spreader - Spreader for Lawn Fertili": 95.8, "Premium Ice Melt, Blue (50 lb Bag) – Fast-Acting, Industrial-Grade Snow Melter f": 23.28, "Avery Self-Adhesive Wall and Door Communication Display Protectors, 10 Clear Sle": 7.15, "Simple Houseware Single Pocket Wall Mount for Hanging File Holder, 3 Packs, Whit": 18.97, "Ring Binder Depot SDS Binder, Heavy Duty 3 Ring Binder with 1.5 in Capacity Hold": 15.89, "NiOffice Clear Acrylic Magnetic Dry Erase Marker Holder for Whiteboard Fridge Lo": 16.91, "Performore Safety Data Sheets Binder Display Rack, SDS/MSDS Display Holder Wire-": 20.99, "Mr. Pen- Dry Erase Markers, 12 Pack, Assorted Colors, Fine Tip, Dry Erase Whiteb": 5.97, "First Aid Only 223-U OSHA-Compliant First Aid Kit, All-Purpose 25-Person Emergen": 18.69, "Pyle 30W Megaphone Bullhorn with Built-in Siren, LED Lights, Adjustable Volume C": 24.99, "First Aid Only 6021 21-Piece Body Fluid Clean Up Kit, Commercial Cleaning Equipm": 14.99, "Rayovac C Batteries, C Cell Battery, 12 Count": 11.58, "Ready America 72 Hour Deluxe Emergency Kit, 2-Person 3-Day Backpack, First Aid K": 139.99, "3 Pack Rechargeable LED Flashlights High Lumens, 90,000LM Super Bright Flashligh": 38.99, "Avery Standard 3 Ring Binder, 1\" Round Rings, 175-Sheet Capacity, 1.4 Inch Wide": 2.73, "C-Line Peel and Stick Display Pockets, Clear, 8.5 x 11 Inches, 10 per Pack (3691": 7.04, "Klein Tools D5072 Adjustable Wrench Set, Extra Capacity, 6-Inch and 10-Inch, For": 29.98, "Guard Dog Security Air Horn for Safety, Loud Blow Horn, Hand Held Mini Air Horn,": 24.9, "Howard Leight by Honeywell Leight Source 500 Earplug Dispenser (LS-500), blue": 231.99, "HOWARD LEIGHT Honeywell Home by Laser Lite High Visibility Disposable Foam Earpl": 32.81, "PhysiciansCare Wall-Mountable Eyewash Station with 2 Bottles of Eye Wash Solutio": 42.6, "Bitlyle Rechargeable LED Flashlights High Lumen,99,000 Lumens Super Bright Flash": 38.99, "Gorilla Original Gorilla Glue, Brown, Waterproof Polyurethane Glue, 8 Ounce (Pac": 5.98, "Uni Posca Medium Marker, Red (PC5M.15)": 6.68, "uni Posca Medium Marker, Green (PC5M.6), 1 Count (Pack of 1)": 4.05, "uni POSCA PC-5M Water-Based Paint Markers, Reversible Medium Tip (1.8-2.5mm), Ye": 6.46, "Uni Posca 8-Tip Acrylic Paint Marker Set, Black, Non-Toxic, ACMI Certified, Allo": 32.01, "Loctite 1329467 243 Blue Medium Strength Threadlockers, 1.69 Ounces, 50 mL, 3/4\"": 14.0, "Milwaukee 49-22-4095 10-pc Electricians Hole Dozer Hole Saw Kit": 64.06, "Wiha 26197 Precision Screwdriver Set, 7-Piece Mini Slotted & Phillips, PicoFinis": 18.99, "Milwaukee 49-66-4702 Shockwave 1-7/8-Inch Mag Nutdriver 1/4-Inch, 10 Pack": 34.15, "Milwaukee 49-66-4703 Shockwave 1-7/8-Inch Mag Nutdriver 5/16-Inch, 10 Pack": 35.47, "MasterVision Magnetic Adhesive Roll Tape,1\" H, L FM2021-1 Each": 28.29, "HKS 400 PCS Blue Wire Caps - AWG 22-14,Twist-On Screw Nuts Insulated Insertion E": 9.98, "Panduit PV6-14RX-T #6/AWG 1/4\" RING EXPANDED INSULATION VINYL TERMINAL (package": 207.54, "Scotch Double Sided Tape for Crafts, Scrapbooking, Teacher School Supplies, Arts": 3.65, "3\" x 60 yds. 3M Aluminum Foil Tape 425": 119.99, "HKS 100 PCS Brown(Tan) Wire Nuts - AWG 22-8 Winged Electrical Wire End Connector": 9.98, "Tandefio 100 Pcs Green Ground Screws for Electrical Box, 10-32 x 3/8 Inch Hex He": 7.99, "CONFAST 3/8\" x 2-3/4\" Wedge Anchor Zinc Plated (Box of 50)": 36.09, "Kable Kontrol Made in USA Cable Zip Ties, 100 Pcs 7 Inch Black, 50 Lbs Tensile S": 8.99, "TradeGear Black 10 Pack - UL Listed Colored Electrical Tape, 60 ft x 3/4 in, 600": 18.62, "RED WOLF White Electrical Tape 3/4 in x 66ft 3 Pack, Industrial Grade UL/CSA Lis": 9.49, "Lichamp 10-Pack Yellow Electrical Tape Waterproof, 3/4 in x 66ft, Industrial Gra": 19.94, "First Aid Only 5250 Heat Stress Kit, OSHA-Compliant First Aid Kit for Heat Exhau": 33.81, "Hudson Exchange 15\" x 8\" x 7\" (6 Pack) Plastic Stackable Storage Bin and Hanging": 87.69, "HomeStock Vertical Condiment Organizer, 3 Shelves, 9 Compartments, Black Finish,": 116.9, "JOLLWEI Large Paper Bowls, 40oz Compostable Bowls, 120 Pack Heavy Duty Disposabl": 40.99, "Dealusy 360 Count Extra Heavy Duty Clear Plastic Silverware, 150 Forks, 150 Spoo": 26.99, "Domino® Granulated Sugar, 20 oz Canister, Sugar Container (Pack of 3)": 22.73, "Mind Reader Cup and Condiment Station, Breakroom Countertop Organizer, 3-Tier St": 79.54, "Besilord Bamboo Silverware Holder - Drawer Organizer with 5 Slots (Black)": 24.29, "Zevo Flying Insect Trap & 3 Refill Cartridges - Plug in Fly Trap & Indoor Bug Ca": 25.96, "Roter Mond Toaster 4 Slice Retro Stainless Steel with Extra Wide Slots Bagel, De": 65.99, "Paper Towel Holder Countertop, Standing Paper Roll Holder with Anti Slip Weighte": 9.99, "DuraSteel Heavy Duty Wall Mount Shelf - 36\" Wide x 14\" Deep Classic Stainless St": 114.48, "International Delight Caramel Macchiato Creamer - 2 Pack of 192 per case., 84 Fl": 48.5, "Kitchen Utensil Set-Silicone Cooking Utensils-33 Kitchen Gadgets & Spoons for No": 37.99, "Indiana 2026 Labor Law Poster – State & Federal Compliance – OSHA, EEOC, FMLA, M": 29.9, "Rubbermaid Commercial Stable Multi-Lingual Safety Sign, 13w x 13 1/4d x 26h": 25.49, "Nestle Coffee mate Creamer Singles Variety Pack, Original, Hazelnut, Italian Swe": 31.12, "TOSHIBA EM131A5C-BS Countertop Microwave Ovens 1.2 Cu Ft, 12.4\" Removable Turnta": 135.58, "Wood Coffee Stirrers Stir Sticks - 1,000 Biodegradable Disposable Wooden Beverag": 9.96, "Simply Bio 50-55 Gallon Compostable Trash Bags Liners Flat-Top, Heavy Duty Extra": 25.97, "International Delight, French Vanilla, Single-Serve Coffee Creamers, 192 Count (": 13.99, "Lichamp 10-Pack Orange Electrical Tape Waterproof, 3/4 in x 66ft, Industrial Gra": 17.32, "Southwire W-12 Jack Chain-PLTD 100' / Roll": 19.91, "Diversitech T-417 Super comb Tools, 16/17\", Lime": 19.58, "Wilton B.A.S.H 30\" Sledge Hammer, 20 Lb Head (22030)": 225.75, "Titan 63032 2lb Dead Blow Hammer with Steel Shot Filled Head, Spark & Rebound Re": 19.59, "4 Pound Hard Face Sledge Hammer, 50-55 HRC, 16-Inch Fiberglass Handle, Overstrik": 24.9, "MOLLIFII Adjustable Operating Wrench, 60 to 108 in, Mfr: 31MJ70-A": 63.95, "3M Manual Applicator 310M, 1/case (for Sealant Cartridges)": 70.53, "T&T Tools Original Manhole Hook Tool - 36-Inch Single Hook Made with Durable Hex": 55.86, "LockNLube Mini Grease Gun Kit. Includes Our Patented Grease Coupler (Locks on, S": 64.34, "Tsurumi Pump HS2.4S Submersible Trash Pump with Agitator 1/2 HP 115V 2 in Discha": 323.0, "Wilton Utility Bench Vise, 4-1/2\" Jaw Width, 4\" Jaw Opening, 2-5/8\" Throat (Mode": 145.47, "Milwaukee 5376-20 1/2\" (13 Mm) Hammer Drill, Red": 199.99, "2821-20 For Milwaukee tool M18 Gen 2 FUEL Cordless Reciprocating Saw, Bare Tool": 155.99, "Milwaukee 2626-20 M18 18V Lithium Ion Cordless 18,000 OPM Orbiting Multi Tool wi": 115.7, "Cordless Drill/Driver, Bare, 18.0V, 1/2in. Model 2606-20": 139.0, "Milwaukee M18 FUEL D-HANDLE JIG SAW BARE TOOL": 155.99, "Fluke 971 Temperature Humidity Meter": 430.65, "Simply Bio 13 Gallon Compostable Trash Bags Liners Drawstring, Heavy Duty Extra": 18.99, "iwoly C150 Cordless Vacuum Cleaner with 2200mAh Rechargeable Battery, 18000Pa Cy": 69.99, "Reli. 6-10 Gallon Trash Bags | 1000 Bags | Clear | Bathroom | Strong | Garbage": 41.99, "WEBSTORE SUPPLY 35 Gallon Trash Can, Black Square Commercial Plastic Garbage Can": 184.3, "Yocada 24 inch Push Broom Brush 65.3 inch Long Handle Stiff Bristles Heavy-Duty": 25.99, "Tidy Tools Commercial Dust Mop – 36 Inch Floor Sweeper for Hardwood, Reusable Co": 46.55, "KLEEN HANDLER 3 Pack of 36 Inch Microfiber Dust Mop, Large Washable Commercial M": 30.86, "Kefanta 3 Pack Outdoor Broom Heavy-Duty Indoor Commercial Brooms 54 Inches for C": 36.55, "CLEANHOME 36\" Commercial Dust Mops for Floor Cleaning Heavy Duty Floor Duster Mo": 27.07, "RIDGID - 23743 High Efficiency, Dry Pickup Dust Bags for 12 - 16 Gallon Wet / Dr": 25.98, "Scott Shop Original Blue Towels (75190), 9\"x12\" Cloth-like Paper Towel (8 Boxes": 102.89, "American Select Tubing 60\" Black Powder Coated Steel Broom Handle with Threaded": 93.92, "Highmark™ High-Density Can Liners, 14 Mic, 60 Gallons, 38\" x 60\", Natural, Box O": 36.91, "Howard Leight Laser Lite Hi-Visibility Earplug Refill for HL400 Dispenser, 200 P": 35.92, "Bepatio 8000LBS Heavy Duty Garage Shelving,77\" W Industrial Storage Shelves,4 Ti": 274.39, "4Pack Acrylic Half Dome Mirror Corner Mirror Blindspot for Wall 12'' Diameter Sa": 113.98, "Vikan 40123 4\" Handle Mounted Nylon Scraper, Blue": 17.99, "Vestil TPA-10 Steel Economy Floor Tape Applicator, 6\"-1/2\" Maximum Roll Diameter": 111.9, "Vacmaster 16-Gallon 6.5 Peak HP† Wet/Dry Vacuum – VJH1612PF 1101, Red": 149.99, "DURATECH Magnetic Tape Measure 25FT with Fractions 1/8, Retractable Measuring Ta": 13.99, "48-32-4010 Milwaukee Shockwave Impact Duty Driver Bit Set 54Pc": 29.99, "Comfylichi 2pcs 4 Way Sillcock Key Set 1/4\", 9/32\", 5/16\", 11/32 Steel Sillcock": 9.46, "Klein Tools 11057 Wire Cutter/Stripper, Made in USA, Heavy Duty Cutter for 20-30": 21.53, "Klein Tools 32561 Multi-Bit Screwdriver/Nut Driver, 6-in-1 Stubby Screwdriver wi": 8.96, "KNIPEX 72 01 140 Diagonal Flush Cutters": 37.99, "Amazon Basics 1/4-Inch Drive Click Torque Wrench, 35-200 in.-lb/3.95-22.5 Nm, Ad": 31.88, "GEARWRENCH 13 Pc. 12 Pt. Reversible Ratcheting Combination Wrench Set, SAE - 950": 200.58, "Zebra DS4608-SR7U2100SGW Barcode Scanner, 1D/2D Imager, General Purpose, USB, Ha": 148.5, "Fluke 117 Digital Multimeter, Non-Contact AC Voltage Detection, Measures Resista": 246.49, "Fluke 59 Max+ Infrared Thermometer, Yellow, 59 max Plus, 10:1 DTS Ratio, FLUKE-5": 115.19, "BYOGI Fits Milwaukee 48-22-8201 Ultimate Jobsite Backpack, Red, Black": 22.99, "FastCap 02175 Kaizen Foam Hot Knife": 63.66, "Fastcap Kaizen Foam 20Mm (7/8\") Black": 24.99, "Aoasur 6packs 6.0Ah Replacement Battery Compatible with Milwaukee M -18 18v 6000": 159.99, "Wiha 28792 Insulated Torque Control Driver & SlimLine Blade Set, 16 Piece, 18–62": 308.74, "Ecoangel USB Rechargeable LED Road Flares Emergency Lights-Roadside Warning Car": 19.96, "ZEONHAK 8 Pack 3 Inches Magnetic Bowls, Round Magnet Trays, Stainless Steel Magn": 16.78, "Klein Tools D275-5 Diagonal Flush Cutters, Made in USA, Micro Wire and Compact Z": 12.48, "2PC Designated Smoking Area Sign, 14 x 10 Inches - Aluminum": 14.99, "Please Do Not Flush Sign 10 Pack 6\"x 6\" Please Do Not Flush Anything Except Toil": 8.5, "Yocada 18 Inch Push Broom Heavy-Duty Outdoor Commercial Broom Brush Stiff Bristl": 19.86, "LOVIMAG Strong Magnetic Hooks, 12 Pack Magnetic Hooks Heavy Duty 70LBS Strong Ne": 19.36, "Amazon Basics Hanging File Folders for Documents, Letter Size, 1/5-Cut Adjustabl": 17.64, "VNIMTI Aluminum Snow Shovel with D Handle Metal Snow Shovel for Driveway 45Inche": 56.04, "Firbon 12\" Guillotine Paper Cutter, Heavy Duty 12-Sheet Capacity Trimmer for Car": 25.95, "McKesson Alcohol Prep Pads, (4,000 Count) - Sterile, Individually Wrapped Wipes,": 43.29, "OFFILICIOUS Ruled Index Cards 3x5 — Durable Blank Cards Bulk for Writing Recipes": 5.95, "Amazon Basics 48-Pack AA Alkaline High-Performance Batteries, 1.5 Volt, 10-Year": 5.32, "Amazon Basics AAA Long-Lasting Alkaline Batteries, 36-Count, 1.5 Volt, Reliable": 3.22, "Ontel Battery Daddy Storage & Organizer Case w/Tester, Stores & Protects Up to 1": 19.99, "Swingline Staples, Heavy Duty for Desktop Staplers, 3/4\" Length, 100/Strip, 1000": 8.29, "No Smoking Sign, 6 Pack No Smoking Signs for Business/Home,10 x 7 Inches Reflect": 22.79, "SDSNTE Steel Cigarette Butt Receptacle Disposal Outdoor for Keeping a Fresh and": 89.99, "Amazon Basics Multipurpose Copy Printer Paper, 8.5 x 11 Inches, 24 lb Weight, 97": 14.98, "Simple Houseware Clear Single Pocket Wall Mount for Hanging File Holder, 3 Packs": 18.97, "Firbon A4 Paper Cutter 12 Inch Titanium Paper Trimmer Scrapbooking Tool with Aut": 11.95, "Avery Write & Erase Dividers for 3 Ring Binders, 8 Tabs per Set, Multicolor Big": 3.93, "1/2” x 150’ (0.5inch, 150 feet Long) Hook and Loop Tape Strap SKIRLLBOT, Double-": 20.89, "Capri Tools 18 mm x 19 mm Super-Thin Open End Wrench, Metric (11850-1819)": 10.58, "VANTRONIK Fuse Puller Tool for Large and Medium Cylindrical Fuse Cartridge Fuse": 6.88, "Oberon Arc Flash Face Shield - 12 Cal - Hard Cap and Face Shield Kit - TCG Serie": 242.15, "Little Giant Ladders, Sure Step, 3-Step, Double-Sided Step Stool, Fiberglass, (1": 166.37, "Little Giant Ladders, MightyLite 2.0, 4' Stepladder with Ground Cue, Fiberglass,": 155.94, "Little Giant Ladders, MightyLite 2.0, 8' Stepladder with Ground Cue, Fiberglass,": 155.94, "Little Giant Ladders, MightyLite 2.0, 6' Stepladder with Ground Cue, Fiberglass,": 155.94, "Wiha 28398 19 Piece Insulated SoftFinish Slimline Blade Set": 137.74, "Steel Panel Truck Cart, Platform Truck, Heavy Duty Lumber Drywall Dolly, Flatbed": 290.02, "Wiha 28502 TorqueVario-S Torque Screwdriver, 5-10 Inch Pound": 122.53, "Wiha 79443 X-Selector Bit Set With Slotted, Phillips, Torx Bits and Quick Releas": 30.39, "100 PCS Steel Security Cable Seals Numbered Tamper Proof Security Tags, Red Pull": 28.88, "Vestil PLB/S-5 Steel Pry Lever Bar 5 Ft. Height 5,000 Lb. Capacity Blue": 164.99, "120 pcs Tamper Evident Label Sticker with Bar Code Security Warranty Void Seals": 10.93, "Milwaukee Electric Tools M18 High Output HD12.0 Battery Pack": 239.0, "Greenlee KA4-6 DIE SET, 6 AL CRIMP (KA4-6) , Gray": 121.2, "DEWALT Drill Bit Set, 21 Pc. Titanium Nitride Coated Pilot Point DEWALT Bit Set": 24.73, "Ergodyne 5300 A-Frame Ladder Shoulder Lifting Strap & Carrying Handle, Transport": 33.54, "Reed Tool VK2CK2 Main Valve Key with 2-Inch Curb Key": 181.78, "WARN 885005 PullzAll Cordless 24V DC Portable Electric Winch with Steel Cable an": 478.25, "IPG PG29 Delicate Surface Masking Tape, 1.41\" x 60 yd, (6-Pack)": 47.97, "3M 7000 Series Full Facemask Lens Covers 7899 Compatible 25 Pack": 37.99, "3 Panels Safety Barricade 5.8FT Foldable Security Sign Barrier Gate with Heavy D": 38.57, "Heavy Duty Plastic Seals Tamper Truck Trailer Seals Numbered Security Tags Conta": 82.66, "Mayday Emergency Water Pounches Case of 100. Emergency Preparedness, Survival an": 55.86, "SmartSign - T1-1071-HI_12x18 No Parking Sign By | 12\" x 18\" 3M High Intensity Gr": 33.25, "Ice Cleats, Crampons Snow Traction Ice Cleats for Shoes and Boots Women Men, Non": 18.03, "HexArmor Seamless A6-Level Cut-Resistant Durable Long Lasting Puncture Resistant": 10.92, "DuPont Tychem 2000 QC127S Disposable Chemical Resistant Coverall with Hood, Elas": 135.9, "Buself Heavy Duty Disposable Shoe Covers, Extra Large 6.7x17.7 In, Thick 0.3 Oz,": 21.84, "3M Safety Glasses, Virtua, 20 Pair, ANSI Z87, Unisex, Anti-Fog, Scratch Resistan": 33.98, "Ansell AlphaTec Solvex 37-185 Chemical-Resistant Nitrile Gloves for Cleaning, Au": 209.47, "Ansell 37-185-8 Sol-Vex Unsupported Nitrile Gloves, Cuff, Lined, Size 8, Green (": 196.0, "Sol-Vex Ansell 37-185/9 Nitrile Green Large Gloves - Pair": 22.9, "3M Safety 7800S-M 7800S Series Silicone Full Facepiece Respiratory Protection, M": 550.0, "Avery Standard View 3 Ring Binder, 0.5\" Round Rings, 100-Sheet Capacity, 0.7 Inc": 3.99, "Avery Big Tab Write & Erase Durable Plastic Dividers for 3 Ring Binders, 8-Tab S": 4.39, "BIC Round Stic Grip Xtra Comfort Black Ballpoint Pens, Medium Point (1.2mm), 36-": 5.57, "OFO 36inch Industrial Commercial Dust Mop 2 Sets //Heavy Duty Dust Mop // 63inch": 43.6, "Sharpie Creative Markers, Combo Pack, Water-Based Acrylic, Bullet & Brush Tips,": 29.97, "Amazon Basics 3 Ring Binders, 2 Inch, D-Ring Organizer for School, Home Office,": 12.49, "YYILIS Magnetic Remote Control Holder Wall Mount, 4 Pack TV Remote Control Holde": 8.99, "CCW Series WMB-230 Magnetic Wall Mount Retractable Belt Barrier (30 Foot Belt, R": 42.67, "deegtran Pens Bulk, 100 Pack No Bleed Black Ink Click Pens with Soft Grip, Whole": 28.98, "UNNI Compostable Drawstring Bags, 13 Gallon, 49.2 Liter, 30 Count, Heavy Duty 1": 18.38, "3M One Touch Pro 391-0000 Blue Earplug Dispenser": 118.32, "Stardust Spill Products D715 Quick Response II Spill Kit Includes Yellow Duffle,": 45.15, "Lockout Tagout Station,Loto Kits, Includes 14 Key Different Padlocks with Number": 134.3, "Scotch Magic Tape, Invisible, Home Office Supplies and Back to School Supplies f": 26.56, "Scissors Set of 6-Pack, 8\" Scissors All Purpose Comfort-Grip Handles, Sharp Scis": 6.99, "BIC Wite-Out EZ Correct Correction Tape, School Supplies for Students and Teache": 5.6, "Kanayu 10 Pcs Magnetic Hooks Heavy Duty Magnetic Wreath Hanger, Magnet Tool Hold": 31.99, "Assorted Size Binder Clips & Jumbo Paper Clips Set - 340pcs Black, Large for Off": 8.98, "EXPO Dry Erase Markers, Low Odor Ink, Assorted Fashion Colors, Chisel Tip, 36 Co": 5.97, "Ladder Hook - Black Heavy Duty Ladder Brackets for Garage Wall - Utility Hook fo": 15.2, "Global Industrial Counter Height Cabinet with Locking Lever Handle, 2 Height Adj": 283.16, "Suncast Outdoor Storage Shed, Water Resistant Resin Vertical Outdoor Storage Cab": 430.39, "Strongway Steel Jumbo Garden Wagon with Removable Sides, 1400 Lb Capacity, 50 in": 159.99, "Apollo Hand Pallet Jack Truck Duty Industrial Pallet Truck 5500lbs Capacity, 27'": 320.1, "8 Pack Heavy Duty Large 13-inch Extension Cord Storage Extendable Cable Ties Str": 9.79, "PARLAIM 1 Inch Round Permanent Adhesive Color-Code Dot Stickers,1000 per Roll do": 5.99, "Nite Ize S-Biner Stainless Steel Dual Carabiner - Multi Purpose Dual Carabiner C": 21.56, "Fluke TL224 SureGrip Insulated Test Leads": 40.97, "Fluke TL40 Retractable Tip Test Lead Set, Right Angle": 73.64, "Milwaukee 48-22-5112 12 in. Digital Measuring Wheel": 99.99, "SmartSign Ice Alert Sign - 12 x 7 inch, Universal Mount Temperature Sensitive In": 189.26, "Extech AN100 CFM/CMM Mini Thermo-Anemometer": 189.99, "Supco VG64 Vacuum Gauge, Digital Display, 0-12000 microns Range, 10% Accuracy, 1": 175.22, "Extech 407732 Type 2 Digital Sound Level Meter 35 to 130 dB": 259.0, "Extech 401025 Foot Candle/Lux Light Meter": 179.0, "Fluke 1AC II VoltAlert Non-Contact Voltage Tester, Pocket-Sized, 90-1000V AC, Au": 35.07, "Simpli-Magic 2 in 1 Convertible Hand Truck and Dolly, 800LBS – Heavy-Duty Moving": 146.99, "FCMP Outdoor - Outdoor Salt, Sand, and Storage Bin – Residential Deck Box, Multi": 97.96, "Rubbermaid Commercial Products BRUTE Rollout Heavy-Duty Wheeled Trash/Garbage Ca": 35.44, "Amazon Basics Office Stapler with 1000 Staples, 25 Sheet Capacity, Non-Slip, Bla": 3.04, "Desktop Tape Dispenser - Non-Skid Base - Weighted Tape Roll Dispenser - Perfect": 11.89, "Swingline 1 Hole Punch, 20 Sheet Capacity Hole Puncher, Low Force Plier Paper Pu": 5.38, "Amazon Basics Sturdy File Folders with Reinforced Tabs for Filing and Organizati": 9.44, "Amazon Basics Sheet Protectors for 3 Ring Binder, Heavyweight, Acid-Free, Clear": 5.11, "Amazon Basics 5-Tier Mesh Desk Organizer, File Holder, Paper Sorter for Office S": 16.59, "Amazon Basics Hanging File Folders with Adjustable Tabs, Sturdy Expandable Docum": 10.06, "EBOOT 2 Pack Plastic Ruler Straight Ruler Plastic Measuring Tool for Student Sch": 6.45, "Amazon Basics 3-Ring Binder with Round Rings and Interior Pockets, 1-Inch, White": 6.47, "Bostitch Office EZ Squeeze Heavy Duty 3-Hole Punch for Home Office & School, 40-": 23.67, "2 Pack Sharpie 44101 Sharpie Magnum Permanent Marker Black": 13.99, "Sharpie Magnum Permanent Marker | Oversized Chisel Tip, Great for Poster Boards,": 13.09, "Sharpie Permanent Markers, Fine Tip, 12 Count - Quick Drying, Fade Resistant, Ar": 7.48, "Post-it Super Sticky Notes, 24 Sticky Note Pads, 3 x 3 in., School Supplies, Off": 15.06, "Amazon Basics Wood-Cased #2 HB School Pencils with Erasers for Writing and Drawi": 2.09, "Sharpie Accent Tank-Style Highlighters, Assorted Colors, 4 Count - Back to Schoo": 2.82, "Amazon Basics Stapler Value Pack, 25 Sheet Capacity, Standard, with 3000 Staples": 6.01, "Amazon Basics Dry-Erase Whiteboard Erasers with Soft Pile, for School, Office, H": 4.37, "BIC Round Stic Xtra Life Ballpoint Pen, Ultra Long Lasting and Consistent Ink Fl": 3.75, "KleenGuard™ V30 Nemesis™ Safety Glasses (25688), with Mirror Coating, Smoke Lens": 47.95, "AOMAG Super Strong Neodymium Magnet Holds 35 Lbs Sintered NdFeB Magnetic Hooks (": 15.99, "GOJO 1905-02 PURELL LTX-12 LTX Instant Foam Hand Sanitizer, Shape, (Pack of 2)": 79.99, "Dansydaisy 2 Pcs Spill Kit Bag Only, Universal Portable Emergency Duffle Spill B": 15.04, "3M P100 Respirator Cartridge/Filter 60922, 1 Pair, NIOSH APPROVED, Helps Protect": 43.36, "Tarp 20x30 ft 100% Waterproof Uv Resistant High Durability Multipurpose 5mil Blu": 33.99, "RAINDEWAY Tarps - 20x30 Feet, 5.5 Mil Thick, Multipurpose Waterproof Poly Tarp C": 43.09, "Master Lock Brass Combination Padlock for Indoor and Outdoor use with Resettable": 13.39, "PIG Battery Disposal Container | Used Dry-Cell Battery Storage | 2 Gallon Capaci": 24.98, "UltraTech 2130 Ultra-Drain Seal Drain Cover, Orange Urethane, 36\" x 36\"": 352.91, "FROGG TOGGS Ultra-lite2 Waterproof, Breathable Rain Poncho, Adult and Youth Size": 16.41, "RoadRunner Scotwood Industries Ice Melt, 50 lb. Bag (SWO50BRR) (8 Bags)": 349.95, "Buyers Products WC1086 Rubber Wheel Chock with Chain Eye, 10x8x6 Inch, Heavy Dut": 23.55, "Klever Kutter Xchange Cutter, Box, Safety, Yellow, 12 Piece": 82.0, "Ready America 72 Hour Deluxe Emergency Kit, 4-Person 3-Day Backpack, First Aid K": 139.99, "Luminary Tactical Trauma Kit Fully Stocked First Aid Kit Backpack EMS/EMT First": 195.0, "Master Lock S1850E410 Lockout Tagout Padlock & Electrical Station": 408.63, "Ironclad HEATWORX HEAVY DUTY FR; Fire Resistant Gloves, handle hot items – up to": 55.77, "Oil-Dri L90435 Compact Universal 5-Gallon Bucket Spill Kit, 5-Gallon Maximum Abs": 29.95, "Quantum Storage QUS240 Heavy-Duty Stackable Plastic Storage Bins for Workshop, W": 115.31, "QUANTUM STORAGE SYSTEMS K-QUS234GN-6 6-Pack Ultra-Stack and Hang Bins, 14-3/4\" x": 50.64, "WEN 500-Pound Capacity 46 By 25.5-Inch Extra Wide Service Utility Cart": 120.68, "Milwaukee Electric - 6-1/2 in. Ferrous Metal Blade": 54.66, "ANGELSWORD 6-1/2 Inch Circular Saw Blade, 24T for Framing&40T for Ripping, Cross": 17.99, "BIZOEIRON 3 Doors Locker Storage Cabinet, Metal Locker for Employees, 72\" Tall L": 237.49, "HBFBDRCT Furniture Dolly 4 Wheels, 22 x 11 inch, Furniture Movers, Two Packs of": 53.19, "SKPPC 30 Pieces 1/2 Inch Teflon Tape Industrial Thread Seal Tapes Plumbing Water": 11.99, "Oil-Dri L90902 15\" W x 19\" L Universal Heavy Weight Bonded Perforated Pads (100": 78.39, "HAUTMEC 12\" Heavy Duty Hacksaw with High-Tension Solid Aluminium Frame, 45°/90°": 19.99, "Crescent Wiss 9-3/4\" MetalMaster Compound Action Straight and Left Aviation Snip": 12.52, "RIDGID 31100 Model 818 Aluminum Straight Pipe Wrench, 18-inch Plumbing Wrench": 67.99, "RIDGID 31095 Model 814 Aluminum Straight 14\" Plumbing Pipe Wrench, Silver, Made": 55.24, "Orion Motor Tech Gear Puller Set, 3\" 4\" 6\" 8\" 3 Jaw Puller Kit for Pulley Gear B": 35.99, "SUNEX TOOLS 9704 Pry Bar Set with Ergonomic Handles, 8\" - 24\", 4-Piece": 25.1, "GEARWRENCH 33\" Extendable Indexing Pry Bar - 82220": 66.24, "GEARWRENCH 19 Piece 1/2 Inch Drive 6 Point Impact Socket Set, Deep, SAE - 84934N": 110.18, "Flexzilla Garden Hose 5/8 in. x 100 ft., Lightweight All-Weather Water Hose, Dur": 69.0, "Outdoor Extension Cord 25 FT Waterproof, 16/3 Gauge Heavy Duty 3 Prong Extension": 17.09, "DEWENWILS 10-Outlet Metal Surge Protector Power Strip with 15Ft Cord, UL Listed,": 27.06, "Tripp Lite Standard Computer Power Cord 10A,18AWG (NEMA 5-15P to IEC-320-C13) 15": 11.41, "Kwik Cycle Crimping Tool": 169.28, "Beam Clamp, Up to 1/2 in. Jaw Opening": 5.37, "Milwaukee Electric - 6-1/2 in. 54T Non-Ferrous Blade": 67.83, "Milwaukee 49-22-0071 Spade Wood Boring Bit Set": 22.99, "Milwaukee 48-89-0011 14 Piece Titanium Drill Bit Set": 27.54, "Avery Waterproof Labels with Ultrahold Adhesive, 1-1/3\" x 4\", Case of 7,000 Labe": 291.0, "Angel Soft Professional Series by Georgia-Pacific PRO 2-Ply Embossed Toilet Pape": 61.6, "Scotch Thermal Laminator, 2 Roller System for a Professional Finish, Use for Hom": 20.96, "Scotch Thermal Laminating Pouches, for Use with Thermal Laminators, 8.9 x 11.4 I": 10.75, "Amazon Basics Multipurpose Copy Printer Paper, 20 lb, 8.5 x 11 Inches, 3 Reams (": 17.23, "LDR Industries 504 1300 Garden Dehumidifier Drain Hose, 5ft, Green Rubber Finish": 9.0, "Vacant Occupied Sign for Home Office Hotles Hospital Restroom,Slider Door sign (": 7.36, "Bloodborne Pathogen & Vomit Cleanup Kit 2pack- Be OSHA Compliant| First Response": 21.8, "HZSSLKM Metal Glove Holder for Wall Mount(2 PACK),Glove Box Holder Wall Mount fo": 12.99, "GEARWRENCH 1/2\" Drive Long Length Hex Bit Socket, 8mm - 82580": 8.37, "GEARWRENCH 1/2\" Drive Long Length Hex Bit Socket, 12mm - 82582": 8.37, "Salfboy Safety Glasses Ansi Z87.1 Clear Safety Glasses Bulk Impact Resistant Len": 33.2, "Duracell - CopperTop 9V Alkaline Batteries - long lasting, all-purpose 9 Volt ba": 3.75, "GUSTO Black Nitrile Gloves [100 Count] 6 Mil, HEAVY DUTY Disposable Gloves for F": 15.19, "PARLAIM 1000 Pack, Green Dot Stickers 1 inch Round Circle Labels Garage Sale Sti": 5.99, "Do Not Disturb Welcome Please Knock Sign,Privacy Sign for Home Office Hotles Hos": 7.13, "Wilton C-Clamp, 4\" Opening, 2-5/16\" Throat, 3700 Lbs. Clamping Force (Model 804)": 37.86, "Wiegmann SC121204 SC-Series NEMA 1 Screw Cover Wallmount Pull Box with Knockouts": 39.52, "SALI Cobalt Drill Bit Set,5 Pack 5/16 Inch High Speed Steel Hex Shank Jobber Dri": 16.49, "LeadSeals 100 Blue Steel Cable Seals with Barcode - High Security Numbered Truck": 61.99, "Champion Cutting Tool Brute Platinum 29 Piece 1/16-1/2\" x 64ths HSS Mechanics Le": 112.18, "Dremel 8193 Aluminum Oxide Grinding Stone": 2.95, "innomaker Industrial-Grade USB to Serial RS232 Adapter,USB to Male DB9, FTDI Chi": 21.59, "Thomas & Betts ERG50 Ergonomic Hand Tool for Nylon Cable Ties 18 to 50 Pounds": 250.0, "Loctite Anti-Seize Compound, 8 oz Can,199012": 26.54, "18-8 (304) Stainless Steel Hex Cap Screws Bolts Nuts Washers Assortment Kit - 57": 125.68, "7.5-inch Black Zip Ties Heavy Duty UV Resistant Nylon Cable Ties, 50lb Tensile S": 58.16, "AccuformNMC 25 Count Inspection Records Saftey Tag, Inspection Record, PF-Cardst": 19.84, "Gran-sorb Sorbent Granules Universal Granular Absorbent - Absorbs Oil & Water-Ba": 52.24, "Brady All Weather Permanent Adhesive Vinyl Label Tape for M710 and BMP71 Printer": 133.28, "Mechanix Wear: The Original Covert Tactical Work Gloves with Secure Fit, Flexibl": 22.94, "Simpson Strong-Tie LSTA9 LSTA 1-1/4 in. x 9 in. 20-Gauge Galvanized Strap Tie (P": 45.55, "Lichamp 10-Pack Green Electrical Tape Waterproof, 3/4 in x 66ft, Industrial Grad": 17.96, "B'laster 16-PB-DS ProStraw Powerful Rust Penetrating Catalyst and Lubricant for": 64.16, "Brio Bottom Loading Water Cooler Dispenser for 5 Gallon Bottles - 3 Temperatures": 195.02, "Brother PT-E510VP P-Touch Edge Handheld Industrial Label Printer with Dual auto": 207.4, "C-Line Retracting ID Card/Badge Reels, Belt Clip with Snap-On ID Strap, 30-Inch": 37.32, "Frienda 8 Pcs Jumbo Door Stoppers Heavy Duty Door Stopper Tall up to 2inch Tall": 24.24, "Brady - M71-R6000-BRADY B71 Series R6000 Printer Ribbon (M71-R6000) - Black - 15": 108.87, "Master Lock Heavy Duty Wall Mount Key Lock Box, Holds 5 Keys - Ideal for Landlor": 114.48, "Zurn JP1996-MH - Mop Hanger": 50.99, "Igloo Industrial Water Cooler 3 gal. Red/Yellow": 53.55, "Staples Plastic Clipboards, Letter Size, Black, 6‑Pack – Durable Office Clipboar": 16.09, "OIKWAN USB to RS232, USB Serial Adapter with FTDI Chipset,USB 2.0 to Male DB9 Se": 12.73, "ESSENTIAL 4\"x 2\" Direct Thermal Barcode Labels, Shipping Labels Compatible with": 8.45, "Mind Reader Umbrella Stand, Multi-Purpose Mesh Storage Stand, Organizer for Offi": 20.46, "GROWNEER Digital Torque Screwdriver, 2.66-53.1 In-lb/0.3-6 Nm, 1/4'' Drive Inch": 57.49, "KLEIN TOOLS BLS22 22-Piece Long Ball-End Hex Key Wrench Set, SAE and Metric, Hea": 19.19, "Pilot G2 Pens, Premium Refillable and Retractable Rolling Ball Gel Pens, Fine Po": 9.42, "Battery Acid Spill Kit, 5 gal, 13x13x17": 210.49, "ASIN: B0BNL5MBMY": 9.98, "7 Drawers Rolling Tool Chest Cart ,24.2*12.9*29.9\"Tool Storage Cabinet With 4 Wh": 180, "SmartSign \"Danger - Gasoline\" Label | 7\" x 10\" Laminated Vinyl": 6.71, "Vibra-TITE Viz-Torque Tamper Detection Marker Orange (20211)": 10, "RUST-OLEUM COld Galvanizing Compound, Grays Flat Silver , 16oz. - 7785-830": 41.25, "DEWALT Pancake Air Compressor, 6 Gallon, 165 PSI (DWFP55126)": 252.11, "DEWALT 50 X 1/4 BLEND HOSE FITTINGS": 27.48, "Tarps Now 20x20 ft Leak Diverter Tarp & Roof Rain Diverter – 12 Mil Reinforced P": 40.11, "BLENDLITE Garden Hose 100ft x 3/4” Hot Water Hose, Heavy Duty -50°F to 190°F,Bur": 35.99, "Farm Plastic Supply - Clear Plastic Sheeting - 10 mil - (10' x 100') – Clear Pla": 59.0, "24\" Squeegee W Handle": 25.0, "True Temper 1627200 Poly Snow Shovel/Pusher with Steel Handle and D-Grip": 19.98, "Milwaukee 48-20-7499 SDS-Plus 4Ct Mx4 Kit (6-Piece)": 45, "WD-40 WDF490026 - Smart Straw Spray Lubricant": 17.0, "Akro-Mils 30250 AkroBins Plastic Storage Bins, Space-Saving Stackable Bins for G": 45.71, "Dixie Large Paper Plates, 10 Inch, 204 Count, 2X Stronger*, Microwave-Safe, Soak": 11.41, "GUSTO Clear Plastic Cups [12 oz - 240 Count] Disposable Cold Drinking Cups for P": 19.34, "Tri-Flow Synthetic Food Grade Grease, N.L.G.I. Grade 2, Gun Cartridge - Lot of 1": 25, "Milwaukee Electric Tool 48-22-9316 Smooth Poly Fiberglass Hammer, 19oz": 27.48, "Milwaukee 2730-20 M18 Fuel 6 1/2\" Circular Saw , Brushless (Tool Only)": 200, "Milwaukee 6268-21 6.5 Amp Top Handle Jig Saw": 218.95, "Milwaukee Electric Tool Milwaukee 2688-20 Cordless Heat Gun": 69.99, "Scott Paper Towels, Choose-A-Sheet, 30 Double Rolls = 60 Regular Rolls (108 Shee": 75, "STWWO Trash Bag Holder, Metal Trash Bag Dispenser Roll Holder, Kitchen Trash Bag": 25, "Rubbermaid FG253100BLA Lobby Pro Upright Dust Pan, Case of 6": 110, "Highbar Select Clear Trash Bags,40-45 Gallon Trash Bags, 40\" x 48\", 250 Count, 1": 45, "YITAHOME Metal Expandable Barricade Gate Outdoor, 16FT Folding Security Gate, Re": 103.25, "2004HZL Milwaukee Intrinsically Safe C I, II, III / D 1 Spot/Flood Headlamp | Sa": 85.98, "ORIGINAL TAMPERPROOF 15-IN-1 MULTI-BIT SCREWDRIVER": 39.46, "Milwaukee 2557-20 M12 Fuel 3/8\" Ratchet (Bare Tool)": 178.94, "Racatac Kneeling Sitting Creeper with 3 Inch Casters, Rolling Knee Pads with Sea": 90, "Milwaukee 0880-20 18V Cordless Lithium-Ion 2 Gallon Wet/Dry Vacuum (Bare Tool)": 234.0, "KOTVTM SB-5 Carbide Burr Set Tungsten Die Grinder Bits (1/2\" Head Dia X 1\" Cutte": 20, "EZ on the Earth - Dry Cell Battery Recycling Container – 1 Gallon, Battery Dispo": 30, "NACENA Broom and Dustpan Set, 52-in Long Adjustable Handle Broom Dustpan Combo w": 30, "Milwaukee 10 Pack - 4 1 2 Cutting Wheels For Grinders - Aggressive Cutting For M": 23.95, "Telescopic LED Inspection Mirror with Magnifier - Perfect for Mechanics and Vehi": 15, "SNAP-LOC 2 x 7 Inch Snap-Loc Dolly Connector 2-Pack, E-Track Tie-Down Strap 4,40": 19.99, "Craftsman CMHT82345 48IN I-Beam Level": 33.49, "Milwaukee Electric Tool 6142-31 Milwaukee 4-1/2 11 Amp Small Angle Grinder Paddl": 114.0, "Wiha 21103 Switch Cabinet Key": 30.54, "Go2Kits Ultimate Travel Toiletry & PPE Kits, Hygiene Kit with Shaving Supplies &": 25, "ReadyWise Emergency Food Supply - 72 Hour Survival Kit, 30 Servings of Protein M": 24.27, "3M Large 7000 Series Full Face Air Purifying Respirator": 200, "Watersay 6 Sets 3 Ring Binder Numbered Dividers with Tabs 1-31 Tab Month Divider": 18.0, "LIBMAN 954.0 Soft Rubber Floor Squeegee, 36\" Curved Blade": 48.62, "AurDo 300Pcs Double Sided Tape Heavy Duty Square Mounting Foam Tape,27 × 27mm/1.": 8.54, "Mr. Pen- Wire Cutter Bulk, 6\", 5 Pack, Wire Cutters, Flush Cutters, Side Cutters": 15, "Scartink 6PCS Black Heavy Duty Bike Storage Hooks Bicycle Wall Mounted Hooks Lar": 20, "Strongway P-Handle Hand Truck - 1000-Lb. Capacity, Oversized Toe Plate": 172.67, "Electric Wall Scanner": 25.99, "EXPO Wet Erase Markers, Semi-Permanent Markers, Assorted, Ultra Fine Point, 4 Co": 8, "SimplyImagine Safety Glasses Holder Wall Mount Dispenser Bin - Clear Acrylic Top": 18.6, "Better Blue Poly Tarp 40' x 60' - (Cut Size) Multipurpose Protective Cover - Lig": 86.29, "Rubbermaid Commercial Products Heavy Duty 4-Shelf Rolling Service/Utility/Push C": 330, "Nibbler, 10 Ga": 40, "Wiha 32611 SoftGrip Electrician's and Craftsman Sheers": 28.48, "RIDGID 31105 Model 824 Aluminum Straight Pipe Wrench, 24-inch Plumbing Wrench, g": 104.0, "IRWIN VISE-GRIP Locking Pliers Set, Original, 2-Piece, # 37 (IWHT23049L)": 45.0, "ALTA 50413 AltaFLEX Knee Protector Pad, Black Cordura Nylon Fabric, AltaLOK Fast": 45, "Milwaukee LED Focusing Flashlight - 325 Lumens, Model Number 2107S": 22.48, "Southwire Yellow Jacket Heavy Duty Extension Cord - Reliable Outdoor Power for T": 60, "Continental 50' x 3/8\" Red Rubber Air Hose - Working Pressure: 250 PSI - Burst P": 60, "Amazon Basics Rectangular Plastic Office Wastebasket,14.4\"L x 10.3\"W x 15\"H, 7 G": 10, "Office Conference Room Door Signs, Meeting in Progress Door Sign, In Use Availab": 15.79, "Wellness Room Door Sign Do Not Disturb,Versatile In-Use/Available Slider Sign fo": 15, "ASIN: B0BC6WW5VW": 40, "Fippy 20PCS Air Compressor Accessory Kit with Hose, Air Compressor Tool Includes": 25, "Granular Clay Floor Absorbent, 50 lb., Bag": 32.99, "Ullman HTC-2LT LED Lighted TELESCOPING Inspection Mirror 2-3/8 Dia": 20, "TradeGear Pink 10 Pack - UL Listed Colored Electrical Tape, 60 ft x 3/4 in, 600V": 7.99, "DEWALT Electric Pressure Washer, Cold Water, 2400-PSI, 1.1-GPM, Corded (DWPW2400": 194.51, "COLORTY TZ Label 18mm 0.7 Laminated Replacement for Brother P-Touch TZe-641 Blac": 15, "Nebakne 144 Keys Fireproof Cabinet Safe With Adjustable Hook Plates and Tags, An": 90, "ZOMAKE Golf Umbrella, Large Oversize Windproof Heavy Duty Umbrellas for Rain, Ex": 30, "Wiha 32095 Slotted and Phillips Insulated Screwdriver Set, 1000 Volt, 19 Piece": 35.0, "Milwaukee Electric - M18TRADE Compact BRUSHLESS 2-Tool Combo KIT": 400};
+var ESTIMATED_COSTS=["2004HZL Milwaukee Intrinsically Safe C I, II, III / D 1 Spot/Flood Headlamp | Sa", "24\" Squeegee W Handle", "3M Large 7000 Series Full Face Air Purifying Respirator", "7 Drawers Rolling Tool Chest Cart ,24.2*12.9*29.9\"Tool Storage Cabinet With 4 Wh", "ALTA 50413 AltaFLEX Knee Protector Pad, Black Cordura Nylon Fabric, AltaLOK Fast", "ASIN: B0BC6WW5VW", "Akro-Mils 30250 AkroBins Plastic Storage Bins, Space-Saving Stackable Bins for G", "Amazon Basics Rectangular Plastic Office Wastebasket,14.4\"L x 10.3\"W x 15\"H, 7 G", "AurDo 300Pcs Double Sided Tape Heavy Duty Square Mounting Foam Tape,27 × 27mm/1.", "BLENDLITE Garden Hose 100ft x 3/4” Hot Water Hose, Heavy Duty -50°F to 190°F,Bur", "Better Blue Poly Tarp 40' x 60' - (Cut Size) Multipurpose Protective Cover - Lig", "COLORTY TZ Label 18mm 0.7 Laminated Replacement for Brother P-Touch TZe-641 Blac", "Continental 50' x 3/8\" Red Rubber Air Hose - Working Pressure: 250 PSI - Burst P", "Craftsman CMHT82345 48IN I-Beam Level", "DEWALT 50 X 1/4 BLEND HOSE FITTINGS", "DEWALT Electric Pressure Washer, Cold Water, 2400-PSI, 1.1-GPM, Corded (DWPW2400", "DEWALT Pancake Air Compressor, 6 Gallon, 165 PSI (DWFP55126)", "Dixie Large Paper Plates, 10 Inch, 204 Count, 2X Stronger*, Microwave-Safe, Soak", "EXPO Wet Erase Markers, Semi-Permanent Markers, Assorted, Ultra Fine Point, 4 Co", "EZ on the Earth - Dry Cell Battery Recycling Container – 1 Gallon, Battery Dispo", "Electric Wall Scanner", "Farm Plastic Supply - Clear Plastic Sheeting - 10 mil - (10' x 100') – Clear Pla", "Fippy 20PCS Air Compressor Accessory Kit with Hose, Air Compressor Tool Includes", "GUSTO Clear Plastic Cups [12 oz - 240 Count] Disposable Cold Drinking Cups for P", "Go2Kits Ultimate Travel Toiletry & PPE Kits, Hygiene Kit with Shaving Supplies &", "Granular Clay Floor Absorbent, 50 lb., Bag", "Highbar Select Clear Trash Bags,40-45 Gallon Trash Bags, 40\" x 48\", 250 Count, 1", "IRWIN VISE-GRIP Locking Pliers Set, Original, 2-Piece, # 37 (IWHT23049L)", "KOTVTM SB-5 Carbide Burr Set Tungsten Die Grinder Bits (1/2\" Head Dia X 1\" Cutte", "LIBMAN 954.0 Soft Rubber Floor Squeegee, 36\" Curved Blade", "Milwaukee 0880-20 18V Cordless Lithium-Ion 2 Gallon Wet/Dry Vacuum (Bare Tool)", "Milwaukee 10 Pack - 4 1 2 Cutting Wheels For Grinders - Aggressive Cutting For M", "Milwaukee 2557-20 M12 Fuel 3/8\" Ratchet (Bare Tool)", "Milwaukee 2730-20 M18 Fuel 6 1/2\" Circular Saw , Brushless (Tool Only)", "Milwaukee 48-20-7499 SDS-Plus 4Ct Mx4 Kit (6-Piece)", "Milwaukee 6268-21 6.5 Amp Top Handle Jig Saw", "Milwaukee Electric - M18TRADE Compact BRUSHLESS 2-Tool Combo KIT", "Milwaukee Electric Tool 48-22-9316 Smooth Poly Fiberglass Hammer, 19oz", "Milwaukee Electric Tool 6142-31 Milwaukee 4-1/2 11 Amp Small Angle Grinder Paddl", "Milwaukee Electric Tool Milwaukee 2688-20 Cordless Heat Gun", "Milwaukee LED Focusing Flashlight - 325 Lumens, Model Number 2107S", "Mr. Pen- Wire Cutter Bulk, 6\", 5 Pack, Wire Cutters, Flush Cutters, Side Cutters", "NACENA Broom and Dustpan Set, 52-in Long Adjustable Handle Broom Dustpan Combo w", "Nebakne 144 Keys Fireproof Cabinet Safe With Adjustable Hook Plates and Tags, An", "Nibbler, 10 Ga", "ORIGINAL TAMPERPROOF 15-IN-1 MULTI-BIT SCREWDRIVER", "Office Conference Room Door Signs, Meeting in Progress Door Sign, In Use Availab", "RIDGID 31105 Model 824 Aluminum Straight Pipe Wrench, 24-inch Plumbing Wrench, g", "RUST-OLEUM COld Galvanizing Compound, Grays Flat Silver , 16oz. - 7785-830", "Racatac Kneeling Sitting Creeper with 3 Inch Casters, Rolling Knee Pads with Sea", "ReadyWise Emergency Food Supply - 72 Hour Survival Kit, 30 Servings of Protein M", "Rubbermaid Commercial Products Heavy Duty 4-Shelf Rolling Service/Utility/Push C", "Rubbermaid FG253100BLA Lobby Pro Upright Dust Pan, Case of 6", "SNAP-LOC 2 x 7 Inch Snap-Loc Dolly Connector 2-Pack, E-Track Tie-Down Strap 4,40", "STWWO Trash Bag Holder, Metal Trash Bag Dispenser Roll Holder, Kitchen Trash Bag", "Scartink 6PCS Black Heavy Duty Bike Storage Hooks Bicycle Wall Mounted Hooks Lar", "Scott Paper Towels, Choose-A-Sheet, 30 Double Rolls = 60 Regular Rolls (108 Shee", "SimplyImagine Safety Glasses Holder Wall Mount Dispenser Bin - Clear Acrylic Top", "SmartSign \"Danger - Gasoline\" Label | 7\" x 10\" Laminated Vinyl", "Southwire Yellow Jacket Heavy Duty Extension Cord - Reliable Outdoor Power for T", "Strongway P-Handle Hand Truck - 1000-Lb. Capacity, Oversized Toe Plate", "Tarps Now 20x20 ft Leak Diverter Tarp & Roof Rain Diverter – 12 Mil Reinforced P", "Telescopic LED Inspection Mirror with Magnifier - Perfect for Mechanics and Vehi", "TradeGear Pink 10 Pack - UL Listed Colored Electrical Tape, 60 ft x 3/4 in, 600V", "Tri-Flow Synthetic Food Grade Grease, N.L.G.I. Grade 2, Gun Cartridge - Lot of 1", "True Temper 1627200 Poly Snow Shovel/Pusher with Steel Handle and D-Grip", "Ullman HTC-2LT LED Lighted TELESCOPING Inspection Mirror 2-3/8 Dia", "Vibra-TITE Viz-Torque Tamper Detection Marker Orange (20211)", "WD-40 WDF490026 - Smart Straw Spray Lubricant", "Watersay 6 Sets 3 Ring Binder Numbered Dividers with Tabs 1-31 Tab Month Divider", "Wellness Room Door Sign Do Not Disturb,Versatile In-Use/Available Slider Sign fo", "Wiha 21103 Switch Cabinet Key", "Wiha 32095 Slotted and Phillips Insulated Screwdriver Set, 1000 Volt, 19 Piece", "Wiha 32611 SoftGrip Electrician's and Craftsman Sheers", "YITAHOME Metal Expandable Barricade Gate Outdoor, 16FT Folding Security Gate, Re", "ZOMAKE Golf Umbrella, Large Oversize Windproof Heavy Duty Umbrellas for Rain, Ex"];
+function costOf(item){ var v=((extras&&extras.costs)||{})[fbKey(item)]; if(typeof v==="number") return v; var dv=DEFAULT_COSTS[item]; return typeof dv==="number"?dv:null; }
+function money(n){ return "$"+(Math.round(n*100)/100).toLocaleString("en-US",{minimumFractionDigits:2,maximumFractionDigits:2}); }
+function lastCounted(b){
+  var c=((extras&&extras.counts)||{})[String(b)];
+  if(!c||!c.ts) return {text:"Never counted",old:true};
+  var days=Math.floor((Date.now()-c.ts)/86400000);
+  return {text:"Counted "+(days===0?"today":days===1?"yesterday":days+" days ago"),old:days>=STALE_DAYS};
+}
+function voidedIds(){ var m={}; ledger.forEach(function(r){ if(r.voidOf) m[r.voidOf]=true; }); return m; }
+
+/* generic cloud transaction */
+function stateTxn(mutator,done){
+  if(!approved||!cloudOnline||!cloudReady||!stateRef||syncBusy||pending.length){
+    toast("Cloud connection required; sync pending intake first"); return;
+  }
+  syncBusy=true; updateSync();
+  var rej="";
+  stateRef.transaction(function(cur){
+    rej="";
+    if(!cur){ rej="Inventory not initialized"; return; }
+    cur.records=cur.records||{};
+    var r=mutator(cur);
+    if(typeof r==="string"){ rej=r; return; }
+    return cur;
+  },function(err,committed,snap){
+    syncBusy=false;
+    if(err||!committed){ toast(rej||(err&&err.message)||"Not saved"); updateSync(); return; }
+    var st=snap.val()||{};
+    refreshFromCloud(mapRows(st.records)); loadExtras(st); updateSync();
+    if(done) done();
+  },false);
+}
+
+/* ---- void an entry (Full access) ---- */
+function voidEntry(id){
+  if(!can("void")) return;
+  var orig=null; ledger.forEach(function(r){ if(r.id===id) orig=r; });
+  if(!orig) return;
+  if(!confirm("Void this entry?\n\n"+(orig.type==="in"?"Intake":"Pull")+" of "+orig.qty+" × "+short(orig.item,40)+" at "+bLabel(orig.bldg)+"\n\nThis adds a reversing entry; the original stays in the Ledger, crossed out.")) return;
+  stateTxn(function(cur){
+    var o=cur.records[id]; if(!o) return "Entry not found";
+    var recs=mapRows(cur.records), stock=0, already=false;
+    recs.forEach(function(r){
+      if(r.voidOf===id) already=true;
+      if(r.item===o.item && String(r.bldg)===String(o.bldg)) stock+=(r.type==="in"?r.qty:-r.qty);
+    });
+    if(already) return "Already voided";
+    if(o.void) return "Can't void a void";
+    if(o.type==="in" && stock<o.qty) return "Can't void: some of these items were already pulled";
+    var rec=newRecord(o.type==="in"?"out":"in",o.item,o.qty,null,o.bldg,null,Date.now());
+    rec.void=true; rec.voidOf=id; cur.records[rec.id]=rec;
+  },function(){ toast("✓ Entry voided"); renderLedger(); renderShop(); renderRooms(); });
+}
+
+/* ---- Ledger with filters, void, savings ---- */
+(function initLedgerCtl(){
+  var sel=$("ledRoom"); if(!sel) return;
+  var o=document.createElement("option"); o.value="all"; o.textContent="All locations"; sel.appendChild(o);
+  BUILDINGS.forEach(function(b){ var op=document.createElement("option"); op.value=b; op.textContent=bLabel(b); sel.appendChild(op); });
+  ["ledRoom","ledPerson","ledFrom","ledTo"].forEach(function(id){ $(id).addEventListener("input",renderLedger); $(id).addEventListener("change",renderLedger); });
+  var vb=document.createElement("button"); vb.dataset.f="void"; vb.textContent="Voids"; $("ledFilter").appendChild(vb);
+})();
+function isRealPull(r,voided){ return r.type==="out" && !r.adj && !r.void && !voided[r.id]; }
+function renderSavings(){
+  var box=$("saveBox"); if(!box) return;
+  var voided=voidedIds(), saved=0, units=0, missing={}, value=0;
+  ledger.forEach(function(r){
+    if(!isRealPull(r,voided)) return;
+    units+=r.qty; var c=costOf(r.item);
+    if(c===null) missing[r.item]=1; else saved+=c*r.qty;
+  });
+  onHand().forEach(function(x){ if(x.qty>0){ var c=costOf(x.item); if(c!==null) value+=c*x.qty; } });
+  var nm=Object.keys(missing).length;
+  box.innerHTML='<div><b>'+money(saved)+'</b><span>Est. saved ('+units+' units reused)</span></div>'+
+    '<div><b>'+money(value)+'</b><span>On-hand value</span></div>';
+  box.title=nm?nm+" pulled item(s) have no unit cost set":"";
+}
+function renderLedger(){
+  renderSavings();
+  var voided=voidedIds();
+  var rows=ledger.slice().sort(function(a,b){ return b.ts-a.ts; });
+  if(ledFilter==="adj") rows=rows.filter(function(r){ return r.adj===true; });
+  else if(ledFilter==="void") rows=rows.filter(function(r){ return r.void||voided[r.id]; });
+  else if(ledFilter!=="all") rows=rows.filter(function(r){ return r.type===ledFilter && !r.adj && !r.void; });
+  var room=($("ledRoom")||{}).value||"all";
+  if(room!=="all") rows=rows.filter(function(r){ return String(r.bldg)===room; });
+  var who=(($("ledPerson")||{}).value||"").trim().toLowerCase();
+  if(who) rows=rows.filter(function(r){ return String(r.alias||"").toLowerCase().indexOf(who)>=0; });
+  var f=($("ledFrom")||{}).value, t=($("ledTo")||{}).value;
+  if(f){ var fm=new Date(f+"T00:00:00").getTime(); rows=rows.filter(function(r){ return r.ts>=fm; }); }
+  if(t){ var tm=new Date(t+"T23:59:59").getTime(); rows=rows.filter(function(r){ return r.ts<=tm; }); }
+  var wrap=$("ledgerList");
+  if(!rows.length){ wrap.innerHTML='<div class="empty">No matching activity.</div>'; return; }
+  wrap.innerHTML="";
+  var shown=rows.slice(0,300);
+  shown.forEach(function(r){
+    var d=document.createElement("div"); d.className="ledrow";
+    var when=new Date(r.ts).toLocaleDateString('en-US',{month:'short',day:'numeric'});
+    var kind=r.void?"void ":r.adj?"count adj. @ ":r.type==="in"?"intake → ":"pull ← ";
+    var isV=!!voided[r.id];
+    var left=document.createElement("div"); left.style.flex="1"; left.style.paddingRight="8px";
+    left.innerHTML='<span class="'+(isV?'voided':'')+'">'+short(r.item,38)+'</span>'+(isV?'<span class="tag void">VOIDED</span>':'')+(r.void?'<span class="tag void">VOID</span>':'')+
+      '<div class="hint">'+(r.alias||'Legacy')+' · '+kind+bLabel(r.bldg)+' · '+when+'</div>';
+    if(can("void") && !r.void && !isV){
+      var vb=document.createElement("button"); vb.className="vbtn"; vb.textContent="✕ Void";
+      vb.onclick=function(){ voidEntry(r.id); }; left.appendChild(vb);
+    }
+    var right=document.createElement("div"); right.style.textAlign="right";
+    right.innerHTML='<span class="tag '+r.type+'">'+(r.type==="in"?"+":"−")+r.qty+'</span>';
+    d.appendChild(left); d.appendChild(right); wrap.appendChild(d);
+  });
+  if(rows.length>300){ var m=document.createElement("div"); m.className="hint"; m.style.textAlign="center"; m.textContent="Showing newest 300 of "+rows.length+". Use filters or Ledger CSV for the rest."; wrap.appendChild(m); }
+}
+
+/* ---- CSV export ---- */
+function csvCell(v){ v=(v===null||v===undefined)?"":String(v); return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }
+function downloadCsv(name,rows){
+  var txt=rows.map(function(r){ return r.map(csvCell).join(","); }).join("\r\n");
+  var blob=new Blob(["\ufeff"+txt],{type:"text/csv;charset=utf-8"});
+  var a=document.createElement("a"); a.href=URL.createObjectURL(blob); a.download=name;
+  document.body.appendChild(a); a.click(); setTimeout(function(){ URL.revokeObjectURL(a.href); a.remove(); },1000);
+}
+function stamp(){ var d=new Date(); return d.getFullYear()+"-"+("0"+(d.getMonth()+1)).slice(-2)+"-"+("0"+d.getDate()).slice(-2); }
+$("expInvBtn").onclick=function(){
+  var rows=[["Location","Item","On hand","Unit cost","Value","Last counted"]];
+  onHand().filter(function(x){ return x.qty>0; }).sort(function(a,b){ return String(a.bldg).localeCompare(String(b.bldg))||a.item.localeCompare(b.item); })
+    .forEach(function(x){ var c=costOf(x.item); var lc=extras.counts[String(x.bldg)];
+      rows.push([bLabel(x.bldg),x.item,x.qty,c===null?"":c,c===null?"":Math.round(c*x.qty*100)/100,lc&&lc.ts?new Date(lc.ts).toLocaleDateString("en-US"):""]); });
+  downloadCsv("WattsInStock_Inventory_"+stamp()+".csv",rows);
+};
+$("expLedBtn").onclick=function(){
+  var voided=voidedIds();
+  var rows=[["Date","Time","Type","Item","Qty","Location","Alias","Flag","Unit cost"]];
+  ledger.slice().sort(function(a,b){ return b.ts-a.ts; }).forEach(function(r){
+    var d=new Date(r.ts), c=costOf(r.item);
+    rows.push([d.toLocaleDateString("en-US"),d.toLocaleTimeString("en-US"),r.type==="in"?"Intake":"Pull",r.item,r.qty,bLabel(r.bldg),r.alias||"",
+      r.void?"Void":voided[r.id]?"Voided":r.adj?"Count adjustment":"",c===null?"":c]);
+  });
+  downloadCsv("WattsInStock_Ledger_"+stamp()+".csv",rows);
+};
+
+/* ---- unit costs editor (Full access) ---- */
+function allItemNames(){ var m={}; BOM_ITEMS.forEach(function(n){ m[n]=1; }); ledger.forEach(function(r){ m[r.item]=1; }); return Object.keys(m).sort(); }
+function renderCostList(){
+  var wrap=$("costList"); wrap.innerHTML="";
+  var q=($("costSearch").value||"").trim().toLowerCase();
+  var names=allItemNames().filter(function(n){ return !q||n.toLowerCase().indexOf(q)>=0; });
+  if(!names.length){ wrap.innerHTML='<div class="empty">No items logged yet.</div>'; return; }
+  names.slice(0,200).forEach(function(n){
+    var row=document.createElement("div"); row.className="costrow";
+    var l=document.createElement("div"); l.style.flex="1"; l.textContent=short(n,48);
+    var inp=document.createElement("input"); inp.type="number"; inp.min="0"; inp.step="0.01"; inp.placeholder="$/unit";
+    inp.className="costIn"; inp.dataset.item=n; var c=costOf(n); if(c!==null) inp.value=c;
+    row.appendChild(l); row.appendChild(inp); wrap.appendChild(row);
+  });
+}
+$("costsBtn").onclick=function(){ if(!can("costs")) return; $("costSearch").value=""; renderCostList(); show($("costCard"),true); $("costCard").scrollIntoView({behavior:"smooth"}); };
+$("costSearch").oninput=renderCostList;
+$("costCancelBtn").onclick=function(){ show($("costCard"),false); };
+$("costSaveBtn").onclick=function(){
+  var upd={};
+  document.querySelectorAll("#costList .costIn").forEach(function(i){
+    if(i.value==="") return; var v=parseFloat(i.value); if(!isNaN(v)&&v>=0) upd[fbKey(i.dataset.item)]=Math.round(v*100)/100;
+  });
+  if(!Object.keys(upd).length){ toast("No costs entered"); return; }
+  stateTxn(function(cur){ cur.costs=cur.costs||{}; Object.keys(upd).forEach(function(k){ cur.costs[k]=upd[k]; }); },
+    function(){ toast("✓ Costs saved"); renderLedger(); });
+};
+
+/* ---- better pull logging ---- */
+$("outflowBtn").onclick=function(){
+  if(!can("pull")){ toast("Your role can't log pulls"); return; }
+  switchView("shop"); toast("Add items to the cart, then Check Out");
+};
+$("clearCartBtn").onclick=function(){ if(!cartSize()) return; if(!confirm("Clear the cart?")) return; cart={}; renderCart(); renderShop(); renderCartBar(); };
+$("shopSearch").oninput=renderShop;
+$("roomSearch").oninput=function(){ if(activeRoom) openRoom(activeRoom); };
+
+/* ---- photo compression ---- */
+function shrinkPhoto(dataUrl,cb){
+  try{
+    var img=new Image();
+    img.onload=function(){
+      var max=800, w=img.width, h=img.height, k=Math.min(1,max/Math.max(w,h));
+      var c=document.createElement("canvas"); c.width=Math.round(w*k); c.height=Math.round(h*k);
+      c.getContext("2d").drawImage(img,0,0,c.width,c.height);
+      try{ cb(c.toDataURL("image/jpeg",0.6)); }catch(e){ cb(dataUrl); }
+    };
+    img.onerror=function(){ cb(dataUrl); };
+    img.src=dataUrl;
+  }catch(e){ cb(dataUrl); }
+}
+
+/* ---- barcode scanning (Android Chrome; uses built-in BarcodeDetector) ---- */
+function bcKey(code){ return String(code).replace(/[^A-Za-z0-9_-]/g,"_").slice(0,80); }
+function linkBarcode(code,item){
+  stateTxn(function(cur){ cur.barcodes=cur.barcodes||{}; cur.barcodes[bcKey(code)]=item; },
+    function(){ toast("🔗 Barcode linked to item"); });
+}
+function stopScan(){
+  if(zxControls){ try{ zxControls.stop(); }catch(e){} zxControls=null; }
+  if(scanTimer){ clearInterval(scanTimer); scanTimer=null; }
+  if(scanStream){ scanStream.getTracks().forEach(function(t){ t.stop(); }); scanStream=null; }
+  show($("scanOverlay"),false);
+}
+function gotCode(code){
+  stopScan();
+  var item=extras.barcodes[bcKey(code)];
+  if(item){ toast("Found: "+short(item,30)); selectItem(item); return; }
+  pendingBarcode=code;
+  toast("New barcode. Search and pick the item to link it");
+  searchEl.focus();
+}
+var zxReader=null, zxControls=null;
+function loadZxing(cb){
+  if(window.ZXingBrowser){ cb(true); return; }
+  var sc=document.createElement("script");
+  sc.src="https://cdn.jsdelivr.net/npm/@zxing/browser@0.1.5/umd/zxing-browser.min.js";
+  sc.onload=function(){ cb(!!window.ZXingBrowser); };
+  sc.onerror=function(){ cb(false); };
+  document.head.appendChild(sc);
+}
+function startNativeScan(){
+  var det; try{ det=new window.BarcodeDetector(); }catch(e){ return false; }
+  navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}}}).then(function(stream){
+    scanStream=stream; var v=$("scanVideo"); v.srcObject=stream; v.play();
+    scanTimer=setInterval(function(){
+      if(v.readyState<2) return;
+      det.detect(v).then(function(codes){ if(codes&&codes.length) gotCode(codes[0].rawValue); }).catch(function(){});
+    },350);
+  }).catch(function(){ stopScan(); toast("Camera permission denied"); });
+  return true;
+}
+function startZxingScan(){
+  toast("Loading scanner…");
+  loadZxing(function(ok){
+    if(!ok){ stopScan(); toast("Scanner needs an internet connection the first time"); return; }
+    try{
+      zxReader=new ZXingBrowser.BrowserMultiFormatReader();
+      zxReader.decodeFromConstraints({video:{facingMode:{ideal:"environment"}}},$("scanVideo"),function(result,err,controls){
+        zxControls=controls;
+        if(result){ gotCode(result.getText()); }
+      }).then(function(c){ zxControls=c; }).catch(function(){ stopScan(); toast("Camera permission denied"); });
+    }catch(e){ stopScan(); toast("Scanner unavailable"); }
+  });
+}
+$("scanBtn").onclick=function(){
+  if(!navigator.mediaDevices||!navigator.mediaDevices.getUserMedia){ toast("Camera not available on this browser"); return; }
+  show($("scanOverlay"),true);
+  var nativeOk=("BarcodeDetector" in window) && startNativeScan();
+  if(!nativeOk) startZxingScan();
+};
+$("scanClose").onclick=stopScan;
 </script>
 </body>
 </html>
