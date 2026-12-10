@@ -948,7 +948,9 @@ function renderBatch(){
 $("finishBtn").onclick=function(){
   if(!batch.length) return;
   var units=batch.reduce(function(n,r){return n+r.qty;},0);
-  if(!confirm("Save "+batch.length+" item"+(batch.length===1?"":"s")+" ("+units+" units) to "+bLabel(activeRoom)+"?")) return;
+  askConfirm("Save "+batch.length+" item"+(batch.length===1?"":"s")+" ("+units+" units) to "+bLabel(activeRoom)+"?",doFinishBatch,"Save");
+};
+function doFinishBatch(){
   var ts=Date.now();
   var rows=batch.map(function(r){return newRecord("in",r.item,r.qty,null,r.bldg,r.photo,ts);});
   queueIntake(rows);
@@ -957,7 +959,8 @@ $("finishBtn").onclick=function(){
   // return to the room detail so the operator sees the updated on-hand
   openRoom(activeRoom);
   switchView("rooms");
-};
+}
+
 
 /* ---------- SHOP view ---------- */
 var shopBldgFilter="all";
@@ -1219,6 +1222,25 @@ if(employeeAlias)$("opLabel").textContent="Operator: "+employeeAlias;
 else showAlias();
 accessGate();
 
+
+/* ---- in-app confirm (browser can't block it) ---- */
+function askConfirm(msg,onYes,yesLabel){
+  var ov=document.createElement("div");
+  ov.style.cssText="position:fixed;inset:0;background:rgba(0,15,32,.85);z-index:2000;display:flex;align-items:center;justify-content:center;padding:20px";
+  var box=document.createElement("div");
+  box.style.cssText="background:#073457;border:1px solid #345b7a;border-radius:14px;padding:22px;max-width:420px;width:100%;color:#fff;font-family:system-ui,sans-serif";
+  var p=document.createElement("div"); p.style.cssText="white-space:pre-line;font-size:15px;line-height:1.45;margin-bottom:18px"; p.textContent=msg;
+  var row=document.createElement("div"); row.style.cssText="display:flex;gap:10px;justify-content:flex-end";
+  var no=document.createElement("button"); no.textContent="Cancel";
+  no.style.cssText="padding:10px 16px;border-radius:8px;border:0;background:#b5c5d4;color:#00274c;font-weight:700;cursor:pointer";
+  var yes=document.createElement("button"); yes.textContent=yesLabel||"Confirm";
+  yes.style.cssText="padding:10px 16px;border-radius:8px;border:0;background:#ffcb05;color:#00274c;font-weight:800;cursor:pointer";
+  function close(){ ov.remove(); }
+  no.onclick=close; ov.onclick=function(e){ if(e.target===ov) close(); };
+  yes.onclick=function(){ close(); onYes(); };
+  row.appendChild(no); row.appendChild(yes); box.appendChild(p); box.appendChild(row); ov.appendChild(box);
+  document.body.appendChild(ov); yes.focus();
+}
 /* ================= v12 FEATURES ================= */
 var LOW_STOCK=2, STALE_DAYS=30;
 
@@ -1270,7 +1292,9 @@ function voidEntry(id){
   if(!can("void")) return;
   var orig=null; ledger.forEach(function(r){ if(r.id===id) orig=r; });
   if(!orig) return;
-  if(!confirm("Remove this entry from the Ledger?\n\n"+(orig.adj?"Count adjustment":orig.type==="in"?"Intake":"Pull")+" of "+orig.qty+" × "+short(orig.item,40)+" at "+bLabel(orig.bldg)+"\n\nOn-hand counts will update as if it never happened. This can't be undone.")) return;
+  askConfirm("Remove this entry from the Ledger?\n\n"+(orig.adj?"Count adjustment":orig.type==="in"?"Intake":"Pull")+" of "+orig.qty+" × "+short(orig.item,40)+" at "+bLabel(orig.bldg)+"\n\nOn-hand counts will update as if it never happened. This can't be undone.",function(){ doRemove(id,orig); },"Remove");
+}
+function doRemove(id,orig){
   stateTxn(function(cur){
     var o=cur.records[id]; if(!o) return "Entry not found";
     /* also remove any old-style void pair linked to this entry */
@@ -1408,7 +1432,7 @@ $("outflowBtn").onclick=function(){
   if(!can("pull")){ toast("Your role can't log pulls"); return; }
   switchView("shop"); toast("Add items to the cart, then Check Out");
 };
-$("clearCartBtn").onclick=function(){ if(!cartSize()) return; if(!confirm("Clear the cart?")) return; cart={}; renderCart(); renderShop(); renderCartBar(); };
+$("clearCartBtn").onclick=function(){ if(!cartSize()) return; askConfirm("Clear the cart?",function(){ cart={}; renderCart(); renderShop(); renderCartBar(); },"Clear"); };
 $("shopSearch").oninput=renderShop;
 $("roomSearch").oninput=function(){ if(activeRoom) openRoom(activeRoom); };
 

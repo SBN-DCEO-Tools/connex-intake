@@ -1,5 +1,5 @@
 // Connex Intake Console service worker
-const CACHE = 'connex-v16';
+const CACHE = 'connex-v17';
 const ASSETS = ['./','./index.html','./manifest.json'];
 
 self.addEventListener('install', e => {

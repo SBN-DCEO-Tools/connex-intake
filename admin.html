@@ -17,6 +17,25 @@ var ADMIN_UID="qfRIS3TXGbeauUOdBvh363nfi1C2", requests={},approvals={},roles={},
 var ROLE_OPTS=[["pm","PM inventory (intake + count)"],["shop","210 shopper (shop + check out)"],["full","Full access"]];
 function roleSelect(uid,def){var s=document.createElement("select");s.style.cssText="padding:8px;border-radius:7px;margin:3px";ROLE_OPTS.forEach(function(o){var op=document.createElement("option");op.value=o[0];op.textContent=o[1];s.append(op)});s.value=roles[uid]||def;return s}
 function setRole(uid,role){return db.ref("connexAccess/roles/"+uid).set(role).catch(error)}
+
+/* ---- in-app confirm (browser can't block it) ---- */
+function askConfirm(msg,onYes,yesLabel){
+  var ov=document.createElement("div");
+  ov.style.cssText="position:fixed;inset:0;background:rgba(0,15,32,.85);z-index:2000;display:flex;align-items:center;justify-content:center;padding:20px";
+  var box=document.createElement("div");
+  box.style.cssText="background:#073457;border:1px solid #345b7a;border-radius:14px;padding:22px;max-width:420px;width:100%;color:#fff;font-family:system-ui,sans-serif";
+  var p=document.createElement("div"); p.style.cssText="white-space:pre-line;font-size:15px;line-height:1.45;margin-bottom:18px"; p.textContent=msg;
+  var row=document.createElement("div"); row.style.cssText="display:flex;gap:10px;justify-content:flex-end";
+  var no=document.createElement("button"); no.textContent="Cancel";
+  no.style.cssText="padding:10px 16px;border-radius:8px;border:0;background:#b5c5d4;color:#00274c;font-weight:700;cursor:pointer";
+  var yes=document.createElement("button"); yes.textContent=yesLabel||"Confirm";
+  yes.style.cssText="padding:10px 16px;border-radius:8px;border:0;background:#ffcb05;color:#00274c;font-weight:800;cursor:pointer";
+  function close(){ ov.remove(); }
+  no.onclick=close; ov.onclick=function(e){ if(e.target===ov) close(); };
+  yes.onclick=function(){ close(); onYes(); };
+  row.appendChild(no); row.appendChild(yes); box.appendChild(p); box.appendChild(row); ov.appendChild(box);
+  document.body.appendChild(ov); yes.focus();
+}
 function el(id){return document.getElementById(id)}
 function error(e){el("error").textContent=e&&e.message?e.message:String(e)}
 function clearRefs(){refs.forEach(function(r){r.off()});refs=[]}
@@ -24,10 +43,10 @@ function node(tag,text,cls){var e=document.createElement(tag);e.textContent=text
 function render(){var pending=el("pending"),active=el("active");pending.replaceChildren();active.replaceChildren();var p=0,a=0;
 Object.keys(requests).sort().forEach(function(uid){var item=requests[uid]||{},isApproved=approvals[uid]===true;var row=node("div","","row"),info=node("div","");info.append(node("strong",item.alias||"(No alias)"),node("div",uid,"muted"));row.append(info);var buttons=node("div","");
 if(isApproved){a++;var sel=roleSelect(uid,"full");sel.onchange=function(){setRole(uid,sel.value)};var revoke=node("button","Revoke","danger");revoke.onclick=function(){setApproval(uid,false)};buttons.append(sel,revoke);active.append(row)}
-else{p++;var psel=roleSelect(uid,"pm");var yes=node("button","Approve"),no=node("button",approvals[uid]===false?"Denied":"Deny","secondary");no.disabled=approvals[uid]===false;yes.onclick=function(){if(!confirm("Approve this device as "+psel.options[psel.selectedIndex].text+"?"))return;setRole(uid,psel.value).then(function(){return db.ref("connexAccess/approved/"+uid).set(true)}).catch(error)};no.onclick=function(){deny(uid)};buttons.append(psel,yes,no);pending.append(row)}row.append(buttons)});
+else{p++;var psel=roleSelect(uid,"pm");var yes=node("button","Approve"),no=node("button",approvals[uid]===false?"Denied":"Deny","secondary");no.disabled=approvals[uid]===false;yes.onclick=function(){askConfirm("Approve this device as "+psel.options[psel.selectedIndex].text+"?",function(){setRole(uid,psel.value).then(function(){return db.ref("connexAccess/approved/"+uid).set(true)}).catch(error)},"Approve")};no.onclick=function(){deny(uid)};buttons.append(psel,yes,no);pending.append(row)}row.append(buttons)});
 el("pendingCount").textContent="("+p+")";el("approvedCount").textContent="("+a+")";if(!p)pending.append(node("p","No pending requests.","muted"));if(!a)active.append(node("p","No approved devices.","muted"));}
-function setApproval(uid,value){if(!confirm((value?"Approve":"Revoke")+" this device?"))return;db.ref("connexAccess/approved/"+uid).set(value).catch(error)}
-function deny(uid){if(!confirm("Deny access for this device?"))return;db.ref("connexAccess/approved/"+uid).set(false).catch(error)}
+function setApproval(uid,value){askConfirm((value?"Approve":"Revoke")+" this device?",function(){db.ref("connexAccess/approved/"+uid).set(value).catch(error)},value?"Approve":"Revoke")}
+function deny(uid){askConfirm("Deny access for this device?",function(){db.ref("connexAccess/approved/"+uid).set(false).catch(error)},"Deny")}
 function start(){var r=db.ref("connexRequests"),a=db.ref("connexAccess/approved"),ro=db.ref("connexAccess/roles");refs=[r,a,ro];ro.on("value",function(s){roles=s.val()||{};render()},error);r.on("value",function(s){requests=s.val()||{};render();el("status").textContent="Connected"},error);a.on("value",function(s){approvals=s.val()||{};render()},error)}
 auth.onAuthStateChanged(function(user){clearRefs();el("error").textContent="";if(!user){el("login").classList.remove("hidden");el("dashboard").classList.add("hidden");return;}if(user.uid!==ADMIN_UID){error("This account is not the designated Connex administrator.");auth.signOut();return;}db.ref("connexAdmins/"+user.uid).once("value").then(function(s){if(!s.val()){error("Administrator permission has not been registered in Firebase.");return;}el("login").classList.add("hidden");el("dashboard").classList.remove("hidden");start()}).catch(error)});
 el("loginForm").onsubmit=function(e){e.preventDefault();el("error").textContent="";auth.signInWithEmailAndPassword(el("email").value,el("password").value).then(function(){el("password").value=""}).catch(error)};
